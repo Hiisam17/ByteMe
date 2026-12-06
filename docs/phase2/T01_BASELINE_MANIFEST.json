@@ -1,0 +1,391 @@
+{
+  "task": "T01",
+  "purpose": "Mốc mã, dữ liệu, phụ thuộc và kiểm thử chức năng trước cải tiến Phase 2.",
+  "recorded_at_ict": "2026-12-06T15:10:25.2448732+07:00",
+  "git": {
+    "baseline_commit": "510f6415b6af535ceec77213f0b0c7d5082123f7",
+    "baseline_tree": "9b8972489beffd34ac9873f1ff7f88c1c9f6b21a",
+    "source_materialization": "Bản xuất git archive từ commit baseline, không lấy thay đổi trong thư mục làm việc.",
+    "source_archive_sha256": "c61a772f651015295fc4159f382fc3df7c08783a655853fcd629672c4ae7c1af",
+    "local_head_at_start": "f810b8d23df99c8d6a869a0715f36d51be920913",
+    "local_status_at_start": [
+      "## master...origin/master"
+    ],
+    "committed_paths_between_baseline_and_local_head": [
+      "docs/phase2/ARCHITECTURE_ASSESSMENT.md",
+      "docs/phase2/BASELINE_AND_EVALUATION.md",
+      "docs/phase2/IMPLEMENTATION_PLAN.md",
+      "docs/phase2/PHASE2_ROADMAP.md"
+    ]
+  },
+  "source_inputs_sha256": {
+    "pom.xml": "0d67a2956f7dc910eba9fc649a48f0984506b101709dcc6c94005daf9f62b367",
+    ".mvn/wrapper/maven-wrapper.properties": "071fe81d69071c8c43431aa2c507b640cd5424c7005eb3e64d5f25e66099b4fd",
+    ".mvn/wrapper/maven-wrapper.jar": "4e2fbf6554bc8a4702cdfdd3bef464f423393d784ddbb037216320ce55d5e4e1",
+    "mvnw": "07e72ac35ecf8c24db67498fc6a9a8e7c64b31ab3798a7119fe73fb7cd6c0331",
+    "mvnw.cmd": "8c720db91d96ba5f67afa4083726b20eb4be399d86bb859e09eb67436bb230f5",
+    "Dockerfile": "f05c3f6628cb8ef786e5ac254c15f11f2a194610676dfc77c9302ab784df10e0",
+    "compose.yaml": "f42e6e47f8870fa72edb2879e1fc407ae1fb5f7bf676043b944977b812a4b637",
+    "src/main/resources/application.yml": "0120e11f7bf133d0b8059210a1426b21ce5da6e67261f8424f2ecaecdf90d903",
+    "src/main/resources/static/openapi.yaml": "0a4f886dbeaa42d1d4e4ae3ea7243fb02bee12014dcce9c0da88e45bc9c9c10c",
+    "src/main/resources/db/schema.sql": "287a0b47c078386182ff1ccc691c7ab2d908e30fb0c578531d9e56f4ee7aa870",
+    "src/main/resources/db/seed.sql": "d8bc88c402e841484200a287309d039c073b0eb4db4fd170d7520ff148a2621e",
+    "kaggle/dataset/schema.sql": "287a0b47c078386182ff1ccc691c7ab2d908e30fb0c578531d9e56f4ee7aa870",
+    "kaggle/dataset/seed.sql": "d8bc88c402e841484200a287309d039c073b0eb4db4fd170d7520ff148a2621e",
+    "kaggle/script/README.md": "311da4c796b1ea0d2c83ce394782ba6d1d10744863a51997a8c836a14e239508",
+    "kaggle/script/byteme_kaggle_benchmark.ipynb": "ab58cbaa1f5387c184de9e931c49e02856555831309ff9e97d9b92f85f719967",
+    "kaggle/results/phase1-baseline/README.md": "7c14d965c037f185db4cb82d0d17aafca9d57b1f9f3e5424b2c3485352a7dbf3",
+    "kaggle/results/phase1-baseline/k6-summary.txt": "fb9ac23ed6bf805da01ce416102815dec2d6a4df5b48b5c088c2372013c56b1e",
+    "kaggle/results/phase1-baseline/load_test_report.png": "643cacb80af9a1d434969456076b37e9e7188db1dc1023be4473793314224764"
+  },
+  "local_kaggle_input": {
+    "application.jar": {
+      "sha256": "1df87fbe7d5f045ff28809ec77f7d40171553f05ac022c61631e030a2f2f9812",
+      "bytes": 66978276,
+      "local_path": "target/phase2/t01-510f641-20261206T080758Z/kaggle-input/application.jar"
+    },
+    "schema.sql": {
+      "sha256": "287a0b47c078386182ff1ccc691c7ab2d908e30fb0c578531d9e56f4ee7aa870",
+      "bytes": 6636,
+      "local_path": "target/phase2/t01-510f641-20261206T080758Z/kaggle-input/schema.sql"
+    },
+    "seed.sql": {
+      "sha256": "d8bc88c402e841484200a287309d039c073b0eb4db4fd170d7520ff148a2621e",
+      "bytes": 10152,
+      "local_path": "target/phase2/t01-510f641-20261206T080758Z/kaggle-input/seed.sql"
+    }
+  },
+  "packaged_jar_resource_sha256": {
+    "db/schema.sql": "287a0b47c078386182ff1ccc691c7ab2d908e30fb0c578531d9e56f4ee7aa870",
+    "db/seed.sql": "d8bc88c402e841484200a287309d039c073b0eb4db4fd170d7520ff148a2621e",
+    "static/openapi.yaml": "0a4f886dbeaa42d1d4e4ae3ea7243fb02bee12014dcce9c0da88e45bc9c9c10c"
+  },
+  "environment": {
+    "test_host": {
+      "windows": "Microsoft Windows 11 Home",
+      "version": "10.0.26300",
+      "build": "26300",
+      "architecture": "64-bit"
+    },
+    "jdk": {
+      "version_output": [
+        "java version \"22.0.2\" 2024-07-16",
+        "Java(TM) SE Runtime Environment (build 22.0.2+9-70)",
+        "Java HotSpot(TM) 64-Bit Server VM (build 22.0.2+9-70, mixed mode, sharing)"
+      ],
+      "target_java": 21,
+      "application_class_major": 65
+    },
+    "maven_wrapper": "3.3.4",
+    "maven": "3.9.11",
+    "spring_boot": "3.5.16",
+    "docker": {
+      "client": "29.7.2",
+      "engine": "29.7.2",
+      "engine_os": "linux",
+      "engine_arch": "amd64",
+      "started_for_this_run": false,
+      "restarted_after_first_attempt": true
+    },
+    "mysql": {
+      "testcontainers_image": "mysql:8.4",
+      "versions_observed": [
+        "8.4.13"
+      ],
+      "local_image_repo_digests": [
+        "mysql@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5"
+      ]
+    }
+  },
+  "build": {
+    "command": ".\\mvnw.cmd -B -ntp clean verify org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree -DoutputType=text -DoutputFile=target/t01-dependency-tree.txt -Dproject.build.outputTimestamp=2026-11-06T16:38:44Z",
+    "packaging_timestamp_utc": "2026-11-06T16:38:44Z",
+    "maven_log_local_path": "target/phase2/t01-510f641-20261206T080758Z/maven-verify.log",
+    "maven_log_sha256": "9c80c60ebefffad2bce4addd8d5bf487bfedbd49c002f43191d6148a15188079",
+    "resolved_dependencies_local_path": "target/phase2/t01-510f641-20261206T080758Z/source/target/t01-dependency-tree.txt",
+    "resolved_dependencies": [
+      "org.example:byteme:jar:0.0.1-SNAPSHOT",
+      "+- org.springframework.boot:spring-boot-starter-web:jar:3.5.16:compile",
+      "|  +- org.springframework.boot:spring-boot-starter:jar:3.5.16:compile",
+      "|  |  +- org.springframework.boot:spring-boot:jar:3.5.16:compile",
+      "|  |  +- org.springframework.boot:spring-boot-autoconfigure:jar:3.5.16:compile",
+      "|  |  +- org.springframework.boot:spring-boot-starter-logging:jar:3.5.16:compile",
+      "|  |  |  +- ch.qos.logback:logback-classic:jar:1.5.34:compile",
+      "|  |  |  |  \\- ch.qos.logback:logback-core:jar:1.5.34:compile",
+      "|  |  |  +- org.apache.logging.log4j:log4j-to-slf4j:jar:2.24.3:compile",
+      "|  |  |  |  \\- org.apache.logging.log4j:log4j-api:jar:2.24.3:compile",
+      "|  |  |  \\- org.slf4j:jul-to-slf4j:jar:2.0.18:compile",
+      "|  |  +- jakarta.annotation:jakarta.annotation-api:jar:2.1.1:compile",
+      "|  |  \\- org.yaml:snakeyaml:jar:2.4:compile",
+      "|  +- org.springframework.boot:spring-boot-starter-json:jar:3.5.16:compile",
+      "|  |  +- com.fasterxml.jackson.datatype:jackson-datatype-jdk8:jar:2.21.4:compile",
+      "|  |  +- com.fasterxml.jackson.datatype:jackson-datatype-jsr310:jar:2.21.4:compile",
+      "|  |  \\- com.fasterxml.jackson.module:jackson-module-parameter-names:jar:2.21.4:compile",
+      "|  +- org.springframework.boot:spring-boot-starter-tomcat:jar:3.5.16:compile",
+      "|  |  +- org.apache.tomcat.embed:tomcat-embed-core:jar:10.1.55:compile",
+      "|  |  \\- org.apache.tomcat.embed:tomcat-embed-websocket:jar:10.1.55:compile",
+      "|  +- org.springframework:spring-web:jar:6.2.19:compile",
+      "|  |  \\- org.springframework:spring-beans:jar:6.2.19:compile",
+      "|  \\- org.springframework:spring-webmvc:jar:6.2.19:compile",
+      "|     +- org.springframework:spring-context:jar:6.2.19:compile",
+      "|     \\- org.springframework:spring-expression:jar:6.2.19:compile",
+      "+- org.springframework.boot:spring-boot-starter-validation:jar:3.5.16:compile",
+      "|  +- org.apache.tomcat.embed:tomcat-embed-el:jar:10.1.55:compile",
+      "|  \\- org.hibernate.validator:hibernate-validator:jar:8.0.3.Final:compile",
+      "|     +- jakarta.validation:jakarta.validation-api:jar:3.0.2:compile",
+      "|     +- org.jboss.logging:jboss-logging:jar:3.6.3.Final:compile",
+      "|     \\- com.fasterxml:classmate:jar:1.7.3:compile",
+      "+- org.springframework.boot:spring-boot-starter-data-jpa:jar:3.5.16:compile",
+      "|  +- org.springframework.boot:spring-boot-starter-jdbc:jar:3.5.16:compile",
+      "|  |  +- com.zaxxer:HikariCP:jar:6.3.3:compile",
+      "|  |  \\- org.springframework:spring-jdbc:jar:6.2.19:compile",
+      "|  +- org.hibernate.orm:hibernate-core:jar:6.6.53.Final:compile",
+      "|  |  +- jakarta.persistence:jakarta.persistence-api:jar:3.1.0:compile",
+      "|  |  +- jakarta.transaction:jakarta.transaction-api:jar:2.0.1:compile",
+      "|  |  +- org.hibernate.common:hibernate-commons-annotations:jar:7.0.3.Final:runtime",
+      "|  |  +- io.smallrye:jandex:jar:3.2.0:runtime",
+      "|  |  +- net.bytebuddy:byte-buddy:jar:1.17.8:runtime",
+      "|  |  +- org.glassfish.jaxb:jaxb-runtime:jar:4.0.9:runtime",
+      "|  |  |  \\- org.glassfish.jaxb:jaxb-core:jar:4.0.9:runtime",
+      "|  |  |     +- org.eclipse.angus:angus-activation:jar:2.0.3:runtime",
+      "|  |  |     +- org.glassfish.jaxb:txw2:jar:4.0.9:runtime",
+      "|  |  |     \\- com.sun.istack:istack-commons-runtime:jar:4.1.2:runtime",
+      "|  |  +- jakarta.inject:jakarta.inject-api:jar:2.0.1:runtime",
+      "|  |  \\- org.antlr:antlr4-runtime:jar:4.13.2:compile",
+      "|  +- org.springframework.data:spring-data-jpa:jar:3.5.13:compile",
+      "|  |  +- org.springframework.data:spring-data-commons:jar:3.5.13:compile",
+      "|  |  +- org.springframework:spring-orm:jar:6.2.19:compile",
+      "|  |  +- org.springframework:spring-tx:jar:6.2.19:compile",
+      "|  |  \\- org.slf4j:slf4j-api:jar:2.0.18:compile",
+      "|  \\- org.springframework:spring-aspects:jar:6.2.19:compile",
+      "|     \\- org.aspectj:aspectjweaver:jar:1.9.25.1:compile",
+      "+- org.springframework.boot:spring-boot-starter-security:jar:3.5.16:compile",
+      "|  +- org.springframework:spring-aop:jar:6.2.19:compile",
+      "|  +- org.springframework.security:spring-security-config:jar:6.5.11:compile",
+      "|  \\- org.springframework.security:spring-security-web:jar:6.5.11:compile",
+      "+- org.springframework.boot:spring-boot-starter-actuator:jar:3.5.16:compile",
+      "|  +- org.springframework.boot:spring-boot-actuator-autoconfigure:jar:3.5.16:compile",
+      "|  |  \\- org.springframework.boot:spring-boot-actuator:jar:3.5.16:compile",
+      "|  +- io.micrometer:micrometer-observation:jar:1.15.12:compile",
+      "|  |  \\- io.micrometer:micrometer-commons:jar:1.15.12:compile",
+      "|  \\- io.micrometer:micrometer-jakarta9:jar:1.15.12:compile",
+      "|     \\- io.micrometer:micrometer-core:jar:1.15.12:compile",
+      "|        +- org.hdrhistogram:HdrHistogram:jar:2.2.2:runtime",
+      "|        \\- org.latencyutils:LatencyUtils:jar:2.0.3:runtime",
+      "+- com.mysql:mysql-connector-j:jar:9.7.0:runtime",
+      "+- org.springdoc:springdoc-openapi-starter-webmvc-ui:jar:2.8.17:compile",
+      "|  +- org.springdoc:springdoc-openapi-starter-webmvc-api:jar:2.8.17:compile",
+      "|  |  \\- org.springdoc:springdoc-openapi-starter-common:jar:2.8.17:compile",
+      "|  |     \\- io.swagger.core.v3:swagger-core-jakarta:jar:2.2.47:compile",
+      "|  |        +- org.apache.commons:commons-lang3:jar:3.17.0:compile",
+      "|  |        +- io.swagger.core.v3:swagger-annotations-jakarta:jar:2.2.47:compile",
+      "|  |        +- io.swagger.core.v3:swagger-models-jakarta:jar:2.2.47:compile",
+      "|  |        \\- com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:jar:2.21.4:compile",
+      "|  +- org.webjars:swagger-ui:jar:5.32.2:compile",
+      "|  \\- org.webjars:webjars-locator-lite:jar:1.1.3:compile",
+      "|     \\- org.jspecify:jspecify:jar:1.0.0:compile",
+      "+- io.jsonwebtoken:jjwt-api:jar:0.13.0:compile",
+      "+- io.jsonwebtoken:jjwt-impl:jar:0.13.0:runtime",
+      "+- io.jsonwebtoken:jjwt-jackson:jar:0.13.0:runtime",
+      "|  \\- com.fasterxml.jackson.core:jackson-databind:jar:2.21.4:compile",
+      "|     +- com.fasterxml.jackson.core:jackson-annotations:jar:2.21:compile",
+      "|     \\- com.fasterxml.jackson.core:jackson-core:jar:2.21.4:compile",
+      "+- org.projectlombok:lombok:jar:1.18.46:compile (optional)",
+      "+- org.springframework.boot:spring-boot-starter-test:jar:3.5.16:test",
+      "|  +- org.springframework.boot:spring-boot-test:jar:3.5.16:test",
+      "|  +- org.springframework.boot:spring-boot-test-autoconfigure:jar:3.5.16:test",
+      "|  +- com.jayway.jsonpath:json-path:jar:2.9.0:test",
+      "|  +- jakarta.xml.bind:jakarta.xml.bind-api:jar:4.0.5:compile",
+      "|  |  \\- jakarta.activation:jakarta.activation-api:jar:2.1.4:compile",
+      "|  +- net.minidev:json-smart:jar:2.5.2:test",
+      "|  |  \\- net.minidev:accessors-smart:jar:2.5.2:test",
+      "|  |     \\- org.ow2.asm:asm:jar:9.7.1:test",
+      "|  +- org.assertj:assertj-core:jar:3.27.7:test",
+      "|  +- org.awaitility:awaitility:jar:4.2.2:test",
+      "|  +- org.hamcrest:hamcrest:jar:3.0:test",
+      "|  +- org.junit.jupiter:junit-jupiter:jar:5.12.2:test",
+      "|  |  +- org.junit.jupiter:junit-jupiter-api:jar:5.12.2:test",
+      "|  |  |  +- org.opentest4j:opentest4j:jar:1.3.0:test",
+      "|  |  |  +- org.junit.platform:junit-platform-commons:jar:1.12.2:test",
+      "|  |  |  \\- org.apiguardian:apiguardian-api:jar:1.1.2:test",
+      "|  |  +- org.junit.jupiter:junit-jupiter-params:jar:5.12.2:test",
+      "|  |  \\- org.junit.jupiter:junit-jupiter-engine:jar:5.12.2:test",
+      "|  |     \\- org.junit.platform:junit-platform-engine:jar:1.12.2:test",
+      "|  +- org.mockito:mockito-core:jar:5.17.0:test",
+      "|  |  +- net.bytebuddy:byte-buddy-agent:jar:1.17.8:test",
+      "|  |  \\- org.objenesis:objenesis:jar:3.3:test",
+      "|  +- org.mockito:mockito-junit-jupiter:jar:5.17.0:test",
+      "|  +- org.skyscreamer:jsonassert:jar:1.5.3:test",
+      "|  |  \\- com.vaadin.external.google:android-json:jar:0.0.20131108.vaadin1:test",
+      "|  +- org.springframework:spring-core:jar:6.2.19:compile",
+      "|  |  \\- org.springframework:spring-jcl:jar:6.2.19:compile",
+      "|  +- org.springframework:spring-test:jar:6.2.19:test",
+      "|  \\- org.xmlunit:xmlunit-core:jar:2.10.4:test",
+      "+- org.testcontainers:junit-jupiter:jar:1.21.4:test",
+      "|  \\- org.testcontainers:testcontainers:jar:1.21.4:test",
+      "|     +- junit:junit:jar:4.13.2:test",
+      "|     |  \\- org.hamcrest:hamcrest-core:jar:3.0:test",
+      "|     +- org.apache.commons:commons-compress:jar:1.24.0:test",
+      "|     +- org.rnorth.duct-tape:duct-tape:jar:1.0.8:test",
+      "|     |  \\- org.jetbrains:annotations:jar:17.0.0:test",
+      "|     +- com.github.docker-java:docker-java-api:jar:3.4.2:test",
+      "|     \\- com.github.docker-java:docker-java-transport-zerodep:jar:3.4.2:test",
+      "|        +- com.github.docker-java:docker-java-transport:jar:3.4.2:test",
+      "|        \\- net.java.dev.jna:jna:jar:5.13.0:test",
+      "+- org.testcontainers:mysql:jar:1.21.4:test",
+      "|  \\- org.testcontainers:jdbc:jar:1.21.4:test",
+      "|     \\- org.testcontainers:database-commons:jar:1.21.4:test",
+      "+- org.springframework.boot:spring-boot-starter-oauth2-resource-server:jar:3.5.16:compile",
+      "|  +- org.springframework.security:spring-security-core:jar:6.5.11:compile",
+      "|  |  \\- org.springframework.security:spring-security-crypto:jar:6.5.11:compile",
+      "|  +- org.springframework.security:spring-security-oauth2-resource-server:jar:6.5.11:compile",
+      "|  |  \\- org.springframework.security:spring-security-oauth2-core:jar:6.5.11:compile",
+      "|  \\- org.springframework.security:spring-security-oauth2-jose:jar:6.5.11:compile",
+      "|     \\- com.nimbusds:nimbus-jose-jwt:jar:9.37.4:compile",
+      "|        \\- com.github.stephenc.jcip:jcip-annotations:jar:1.0-1:compile",
+      "\\- com.tngtech.archunit:archunit-junit5:jar:1.4.1:test",
+      "   +- com.tngtech.archunit:archunit-junit5-api:jar:1.4.1:test",
+      "   |  \\- com.tngtech.archunit:archunit:jar:1.4.1:test",
+      "   \\- com.tngtech.archunit:archunit-junit5-engine:jar:1.4.1:test",
+      "      \\- com.tngtech.archunit:archunit-junit5-engine-api:jar:1.4.1:test"
+    ]
+  },
+  "tests": {
+    "result": "BUILD SUCCESS",
+    "earlier_attempt": {
+      "outcome": "Docker Desktop kẹt khi mở cổng cho container Ryuk. Khởi động lại Docker Desktop trước khi chạy lại T01.",
+      "maven_log_local_path": "target/phase2/t01-510f641-20261206T080045Z/maven-verify.log"
+    },
+    "started_at_utc": "2026-12-06T08:07:59.9365203+00:00",
+    "finished_at_utc": "2026-12-06T08:10:25.2448732+00:00",
+    "totals": {
+      "tests": 90,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "suites": [
+      {
+        "name": "org.example.AdaptersTest",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "org.example.ArchitectureTest",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "org.example.AuthIntegrationTest",
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "org.example.AuthWebAndServiceTest",
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "org.example.DatabaseDesignTests",
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "org.example.FoodCartSecurityTest",
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "org.example.FoodServiceTest",
+        "tests": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "org.example.LoginIpFilterTest",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "org.example.OrderIntegrationTest",
+        "tests": 14,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "org.example.OrderServiceTest",
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "org.example.OrderWebTest",
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "org.example.RateLimiterTest",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ],
+    "surefire_reports_local_path": "target/phase2/t01-510f641-20261206T080758Z/source/target/surefire-reports",
+    "previous_results": {
+      "commit": "510f6415b6af535ceec77213f0b0c7d5082123f7",
+      "date_ict": "2026-11-29",
+      "tests": 90,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "source": "docs/phase2/BASELINE_AND_EVALUATION.md, mục 6"
+    }
+  },
+  "historical_kaggle": {
+    "run_date_as_reported": "2026-10-26",
+    "commit_as_reported": "ed8be73",
+    "commit_available_in_clone": false,
+    "notebook_as_reported": "maal06/byteme v3",
+    "dataset_as_reported": "maal06/byteme-server v2",
+    "artifacts": [
+      "kaggle/results/phase1-baseline/README.md",
+      "kaggle/results/phase1-baseline/k6-summary.txt",
+      "kaggle/results/phase1-baseline/load_test_report.png"
+    ],
+    "total_requests": 18029,
+    "request_rate_per_second": 99.477244,
+    "request_failure_rate_percent": 0,
+    "p95_ms_from_k6_summary": 8550,
+    "p99_ms_from_k6_summary": 10020,
+    "interpretation": "Số liệu lịch sử để tham khảo. Báo cáo thiếu fingerprint phần cứng và CSV thô nên dùng lượt chạy Kaggle CPU mới cho phép so sánh ghép cặp."
+  },
+  "t03": {
+    "kaggle_cpu_run_for_this_baseline": "Chưa chạy trong T01.",
+    "dataset_files": [
+      "application.jar",
+      "schema.sql",
+      "seed.sql"
+    ],
+    "note": "Dùng ba tệp trong local_kaggle_input sau khi đối chiếu SHA-256. Ghi fingerprint của Kaggle CPU và các kết quả mới ở T03."
+  }
+}
