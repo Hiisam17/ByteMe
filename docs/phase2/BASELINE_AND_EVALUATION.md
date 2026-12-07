@@ -129,9 +129,9 @@ Khi bổ sung regression test, dùng schema/seed sạch trên MySQL 8.4, ghi `@@
 
 | ID | Fixture và thao tác kiểm thử | Kỳ vọng nghiệm thu | Baseline đã quan sát / còn phải đo |
 | --- | --- | --- | --- |
-| R1 | Hai khách khác nhau, mỗi giỏ đòi 1, món còn 1. Hai giao dịch checkout cùng khoảng thời gian. | Một đơn thành công, giao dịch còn lại thấy thiếu kho và giỏ thua nguyên vẹn. Tổng số lượng đặt mới = 1, tồn cuối = 0. Kiểm thứ tự thắng đảo chiều. | Read–modify–write xác nhận trong mã. Ca tranh chấp chưa chạy. |
-| R2 | Một khách có một giỏ đã có món, kho đủ cho nhiều đơn. Hai checkout độc lập. | Một giỏ chỉ được tiêu thụ một lần. Một đơn, một delta, giỏ rỗng. Lần còn lại nhận EMPTY_CART sau khi giao dịch trước commit trong lịch thông thường. | `missingOrEmptyCartsDoNotCreateOrders` đạt tuần tự. Ca tranh chấp chưa chạy. |
-| R3 | Giỏ có hai món. Món sau thiếu tồn, món trước đủ. | 409 INSUFFICIENT_STOCK, không tạo order hoặc items. Tồn của tất cả món và giỏ giữ như trước. | `unavailableOrMissingFoodRollsBackEarlierReservations` đạt với món thiếu/không bán. Bổ sung kiểm đúng hành vi thiếu số lượng trên MySQL. Unit test `reserveStockChecksAndDecrements` đạt. |
+| R1 | Hai khách khác nhau, mỗi giỏ đòi 1, món còn 1. Hai giao dịch checkout cùng khoảng thời gian. | Một đơn thành công, giao dịch còn lại thấy thiếu kho và giỏ thua nguyên vẹn. Tổng số lượng đặt mới = 1, tồn cuối = 0. Kiểm thứ tự thắng đảo chiều. | T02 ghi nhận bán vượt kho ở cả 60 lượt. |
+| R2 | Một khách có một giỏ đã có món, kho đủ cho nhiều đơn. Hai checkout độc lập. | Một giỏ chỉ được tiêu thụ một lần. Một đơn, một delta, giỏ rỗng. Lần còn lại nhận EMPTY_CART sau khi giao dịch trước commit trong lịch thông thường. | Cả 30 lượt chỉ lưu một đơn. Giao dịch thứ hai rollback với `ObjectOptimisticLockingFailureException`. |
+| R3 | Giỏ có hai món. Món sau thiếu tồn, món trước đủ. | 409 INSUFFICIENT_STOCK, không tạo order hoặc items. Tồn của tất cả món và giỏ giữ như trước. | T02 xác nhận HTTP `409 INSUFFICIENT_STOCK` và rollback cho trường hợp thiếu số lượng trên MySQL. |
 | R4 | Một đơn PENDING, đồng thời hai lần hủy bằng chủ sở hữu, rồi lặp biến thể khách và nhân viên. | Chỉ một transition thành công. Một `cancelledAt`, hoàn đúng lượng từng món, giao dịch thua xử lý trạng thái hiện hành. Kiểm cả món INACTIVE. | `customerCanOnlyCancelPendingAndStockIsRestoredOnceInItemOrder` và `cancellationRestoresStockOfFoodThatStoppedSelling` đạt tuần tự. Ca tranh chấp chưa chạy. |
 | R5 | Hai giao dịch hủy và xác nhận trên cùng PENDING. Điều phối cả hai thứ tự tuyến tính. | Hủy trước thì xác nhận thất bại. Xác nhận trước thì khách hủy thất bại, nhân viên có thể hủy tiếp nếu đúng cạnh hợp lệ. Metadata và tồn cuối khớp lịch đã commit. | Ma trận service tuần tự đạt. Ca tranh chấp chưa chạy. |
 | R6 | Sau khi tạo fixture có giỏ, checkout chạy cùng một add/update/remove. Lặp từng loại thao tác. | Kết quả tương đương một thứ tự chạy tuần tự, không mất line ngoài các thay đổi đã commit. Kiểm số lượng và nội dung snapshot. | `cartCrudFeedsDeliveryCheckoutAndProtectsOtherOwners` đạt tuần tự. Ca tranh chấp chưa chạy. |
@@ -143,6 +143,30 @@ Khi bổ sung regression test, dùng schema/seed sạch trên MySQL 8.4, ghi `@@
 | R12 | Hai lần thêm món đầu vào cùng một giỏ chưa tồn tại, rồi lặp tăng cùng một dòng đã có. | Một cart/user, một dòng/food, tổng số lượng bằng tổng lần add thành công. Cả hai request hợp lệ có thể tuần tự hóa. Giữ hành vi lỗi validation. | UNIQUE đã được `cartLinesAndReferencesStayConsistent` kiểm. Ca tranh chấp menu/cart chưa chạy. |
 
 [OrderIntegrationTest](../../src/test/java/org/example/OrderIntegrationTest.java), [OrderServiceTest](../../src/test/java/org/example/OrderServiceTest.java), [OrderWebTest](../../src/test/java/org/example/OrderWebTest.java), [FoodServiceTest](../../src/test/java/org/example/FoodServiceTest.java), [DatabaseDesignTests](../../src/test/java/org/example/DatabaseDesignTests.java).
+
+### Kết quả T02 của B cho R1–R3
+
+Chạy ngày 07/12/2026 trên mã nghiệp vụ tại `10231216d361951ec34a111d457e12f7ee144a81`. Môi trường dùng JDK 23.0.2 với target Java 21, Docker Engine 29.8.0, Testcontainers 1.21.4 và MySQL 8.4.13/InnoDB ở mức `REPEATABLE-READ`. Image `mysql:8.4` có digest `sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5`. [CheckoutBaselineTest](../../src/test/java/org/example/CheckoutBaselineTest.java)
+
+Ở R1 và R2, hai giao dịch gọi checkout qua Spring proxy, dùng hai connection riêng và cùng dừng sau khi đọc giỏ và giữ kho trong bộ nhớ. Giao dịch đã chọn ghi và commit trước, rồi giao dịch kia mới tiếp tục. Test đọc trạng thái trong một giao dịch riêng sau khi cả hai kết thúc và dựng lại dữ liệu giữa các lượt. R3 đi qua HTTP và có một giao dịch checkout.
+
+| Ca | Lượt | Kết quả quan sát |
+| --- | ---: | --- |
+| R1 | 60, gồm 30 lượt cho mỗi khách commit trước | Cả hai giao dịch commit ở 60/60 lượt. Mỗi lượt lưu 2 đơn và 2 dòng đơn, mỗi dòng 1 phần. Tồn cuối bằng 0 và cả hai giỏ đều rỗng dù tồn đầu chỉ có 1. SQL cho thấy cả hai đọc món trước khi ghi và mỗi giao dịch cập nhật `stock_quantity` theo giá trị đã đọc. |
+| R2 | 30, cùng một khách và một giỏ | Giao dịch đầu commit. Giao dịch thứ hai cố `DELETE` cùng dòng giỏ, gặp `ObjectOptimisticLockingFailureException` và rollback ở 30/30 lượt. Sau giao dịch còn 1 đơn, 1 dòng đơn, tồn giảm từ 5 xuống 4 và giỏ rỗng. Ca này ghi exception tại service, nơi kỳ vọng lỗi `EMPTY_CART`. |
+| R3 | 1, tuần tự | Món 1 giữ thành công 1 phần trong giao dịch. Món 2 cần 2 phần nhưng còn 1. HTTP trả `409 INSUFFICIENT_STOCK`. Sau rollback có 0 đơn và 0 dòng đơn, tồn hai món lần lượt vẫn là 5 và 1, giỏ vẫn chứa số lượng 1 và 2. |
+
+Chạy lại trên Windows với JDK đã cấu hình và Docker đang chạy.
+
+```powershell
+New-Item -ItemType Directory -Force target/phase2/t02-r1-r3 | Out-Null
+.\mvnw.cmd -B -ntp '-Dtest=CheckoutBaselineTest' '-Dbyteme.baseline.checkout=true' `
+  '-Dlogging.level.org.hibernate.SQL=DEBUG' test *> target/phase2/t02-r1-r3/baseline.log
+```
+
+Log chứa SQL Hibernate và mỗi lượt có một dòng `T02`. R1/R2 ghi `matchesExpected` để đối chiếu với tiêu chí Phase 2 và cần bật thuộc tính `byteme.baseline.checkout` vì lịch này cố ý để cả hai giao dịch vượt qua bước đọc trước commit. R3 là test hồi quy luôn chạy. Phần kiểm sau khi thêm khóa cần điều phối điểm chờ theo giao thức ở T04.
+
+Chạy toàn bộ suite với thuộc tính baseline bật cho kết quả 93 bài, 0 thất bại, 0 lỗi và 0 bỏ qua.
 
 ## 7. Kịch bản dễ sửa và chi phí thay đổi
 
