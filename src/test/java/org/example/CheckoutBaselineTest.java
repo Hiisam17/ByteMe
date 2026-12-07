@@ -1,6 +1,8 @@
 package org.example;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -8,8 +10,15 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.example.common.BusinessException;
+import org.example.dto.AddToCartRequest;
 import org.example.dto.FoodDto;
+import org.example.dto.FoodRequest;
+import org.example.dto.UpdateCartItemRequest;
+import org.example.repository.CartRepository;
+import org.example.repository.FoodRepository;
+import org.example.service.CartService;
 import org.example.service.FoodService;
 import org.example.service.OrderService;
 import org.example.service.TokenIssuer;
@@ -22,7 +31,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
@@ -56,6 +67,11 @@ class CheckoutBaselineTest {
     private static final int WAIT_SECONDS = 10;
     private static final long AN = 4;
     private static final long BINH = 5;
+    private static final String COMMITTED = "COMMITTED";
+    private static final BigDecimal ORIGINAL_PRICE = new BigDecimal("65000.00");
+    private static final BigDecimal ADMIN_PRICE = new BigDecimal("70000.00");
+    private static final String ORIGINAL_DESCRIPTION = "Mô tả baseline";
+    private static final String ADMIN_DESCRIPTION = "Mô tả cập nhật";
 
     @Container static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.4")
             .withDatabaseName("checkout_baseline").withInitScript("db/schema.sql");
@@ -69,11 +85,14 @@ class CheckoutBaselineTest {
 
     @Autowired JdbcTemplate db;
     @Autowired OrderService orders;
+    @Autowired CartRepository cartRows;
+    @Autowired FoodRepository foodRows;
     @Autowired TransactionTemplate transactions;
     @Autowired MockMvc http;
     @Autowired ObjectMapper json;
     @Autowired TokenIssuer tokens;
     @MockitoSpyBean FoodService foods;
+    @MockitoSpyBean CartService carts;
 
     @BeforeEach void seed() {
         for (String table : List.of("order_items", "orders", "cart_items", "carts", "foods", "categories", "users")) {
@@ -155,19 +174,290 @@ class CheckoutBaselineTest {
                 () -> assertEquals(before, after));
     }
 
+    @Test
+    @EnabledIfSystemProperty(named = "byteme.baseline.checkout", matches = "true")
+    void r6CartMutationOverlapsCheckout() throws Exception {
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            for (CartChange change : CartChange.values()) {
+                for (boolean checkoutFirst : List.of(true, false)) {
+                    for (int trial = 1; trial <= TRIALS; trial++) {
+                        resetCheckout(5);
+                        addCartItem(AN, 1, 1);
+                        long lineId = db.queryForObject("SELECT id FROM cart_items", Long.class);
+                        var checkout = new Operation(() -> readCart(AN), () -> orders.create(AN, dineIn()));
+                        var edit = new Operation(() -> readCart(AN), () -> changeCart(change, lineId));
+                        var race = checkoutFirst ? overlap(workers, checkout, edit, true)
+                                : overlap(workers, edit, checkout, true);
+                        String checkoutResult = checkoutFirst ? race.first() : race.second();
+                        String editResult = checkoutFirst ? race.second() : race.first();
+                        boolean matches = matchesSerialCartChange(change, checkoutResult, editResult, race.after());
+                        System.out.printf("T02 R6 change=%s checkoutFirst=%s trial=%d serialMatch=%s %s%n",
+                                change, checkoutFirst, trial, matches, race);
+                    }
+                }
+            }
+        }
+    }
+
+    private void changeCart(CartChange change, long lineId) {
+        switch (change) {
+            case ADD -> carts.addToCart(AN, new AddToCartRequest(2L, 1));
+            case UPDATE -> carts.updateCartItem(AN, lineId, new UpdateCartItemRequest(3));
+            case REMOVE -> carts.removeCartItem(AN, lineId);
+        }
+    }
+
+    private static boolean matchesSerialCartChange(CartChange change, String checkout, String edit, Snapshot after) {
+        var singleItem = List.of(new OrderLine(AN, 1, 1));
+        var noCart = new Snapshot(List.of(AN), singleItem, 4, 1, List.of());
+        if (change == CartChange.ADD) {
+            var checkoutThenAdd = new Snapshot(List.of(AN), singleItem, 4, 1,
+                    List.of(new CartLine(AN, 2, 1)));
+            var addThenCheckout = new Snapshot(List.of(AN), List.of(new OrderLine(AN, 1, 1),
+                    new OrderLine(AN, 2, 1)), 4, 0, List.of());
+            return COMMITTED.equals(checkout) && COMMITTED.equals(edit)
+                    && (after.equals(checkoutThenAdd) || after.equals(addThenCheckout));
+        }
+        if (COMMITTED.equals(checkout) && "CART_ITEM_NOT_FOUND".equals(edit) && after.equals(noCart)) {
+            return true;
+        }
+        return switch (change) {
+            case UPDATE -> COMMITTED.equals(checkout) && COMMITTED.equals(edit)
+                    && after.equals(new Snapshot(List.of(AN), List.of(new OrderLine(AN, 1, 3)), 2, 1, List.of()));
+            case REMOVE -> "EMPTY_CART".equals(checkout) && COMMITTED.equals(edit)
+                    && after.equals(new Snapshot(List.of(), List.of(), 5, 1, List.of()));
+            case ADD -> throw new IllegalArgumentException("ADD uses a separate fixture");
+        };
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "byteme.baseline.checkout", matches = "true")
+    void r7AdminChangesOverlapStockReservationAndRelease() throws Exception {
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            for (AdminChange change : AdminChange.values()) {
+                for (boolean cancel : List.of(false, true)) {
+                    for (boolean adminFirst : List.of(true, false)) {
+                        for (int trial = 1; trial <= TRIALS; trial++) {
+                            r7Trial(workers, change, cancel, adminFirst, trial);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void r7Trial(ExecutorService workers, AdminChange change, boolean cancel,
+                         boolean adminFirst, int trial) throws Exception {
+        resetCheckout(5);
+        addCartItem(AN, 1, 1);
+        long orderToCancel = cancel ? orders.create(AN, dineIn()).id() : 0;
+        Runnable read = () -> foodRows.findById(1L).orElseThrow();
+        var admin = new Operation(read, () -> changeFood(change));
+        var stockChange = new Operation(read, () -> {
+            if (cancel) {
+                orders.cancel(AN, orderToCancel);
+            } else {
+                orders.create(AN, dineIn());
+            }
+        });
+        var race = adminFirst ? overlap(workers, admin, stockChange, true) : overlap(workers, stockChange, admin, true);
+        var food = db.queryForMap("SELECT price, description, status FROM foods WHERE id = 1");
+        var orderSnapshots = db.query("""
+                SELECT o.status, o.cancelled_at IS NOT NULL AS cancelled, i.unit_price
+                FROM orders o JOIN order_items i ON i.order_id = o.id ORDER BY o.id, i.id
+                """, (row, index) -> new PricedOrder(row.getString(1), row.getBoolean(2), row.getBigDecimal(3)));
+        int initialStock = cancel ? 4 : 5;
+        int delta = cancel ? 1 : -1;
+        boolean blocked = !cancel && adminFirst && change == AdminChange.DEACTIVATE;
+        int expectedStock = switch (change) {
+            case DETAILS -> initialStock + delta;
+            case ABSOLUTE_STOCK -> adminFirst ? 9 + delta : 9;
+            case DEACTIVATE -> blocked ? initialStock : initialStock + delta;
+        };
+        String expectedStatus = change == AdminChange.DEACTIVATE ? "INACTIVE" : "ACTIVE";
+        BigDecimal expectedPrice = change == AdminChange.DEACTIVATE ? ORIGINAL_PRICE : ADMIN_PRICE;
+        String expectedDescription = change == AdminChange.DEACTIVATE ? ORIGINAL_DESCRIPTION : ADMIN_DESCRIPTION;
+        BigDecimal expectedOrderPrice = cancel || !adminFirst ? ORIGINAL_PRICE : expectedPrice;
+        String orderStatus = cancel ? "CANCELLED" : "PENDING";
+        String stockOutcome = adminFirst ? race.second() : race.first();
+        String adminOutcome = adminFirst ? race.first() : race.second();
+        boolean orderMatches = blocked ? orderSnapshots.isEmpty()
+                : orderSnapshots.equals(List.of(new PricedOrder(orderStatus, cancel, expectedOrderPrice)));
+        var expectedCart = blocked ? List.of(new CartLine(AN, 1, 1)) : List.of();
+        boolean matches = COMMITTED.equals(adminOutcome)
+                && (blocked ? "FOOD_UNAVAILABLE" : COMMITTED).equals(stockOutcome)
+                && race.after().stock1() == expectedStock && expectedStatus.equals(food.get("status"))
+                && expectedPrice.equals(food.get("price")) && expectedDescription.equals(food.get("description"))
+                && race.after().cartItems().equals(expectedCart)
+                && orderMatches;
+        System.out.printf("T02 R7 change=%s cancel=%s adminFirst=%s trial=%d commitOrderMatch=%s expectedStock=%d "
+                        + "food=%s orderSnapshots=%s %s%n",
+                change, cancel, adminFirst, trial, matches, expectedStock, food, orderSnapshots, race);
+    }
+
+    private void changeFood(AdminChange change) {
+        if (change == AdminChange.DEACTIVATE) {
+            foods.deleteFood(1L);
+        } else {
+            Integer stockQuantity = change == AdminChange.ABSOLUTE_STOCK ? 9 : null;
+            foods.updateFood(1L, new FoodRequest(1L, "Phở bò tái", ADMIN_DESCRIPTION, ADMIN_PRICE,
+                    null, stockQuantity, null));
+        }
+    }
+
+    @Test void r9CheckoutRollsBackAfterOrderWriteAndAfterCartClear() {
+        var target = AopTestUtils.<CartService>getUltimateTargetObject(carts);
+        for (boolean afterClear : List.of(false, true)) {
+            resetCheckout(5);
+            addCartItem(AN, 1, 1);
+            var before = snapshot();
+            Long cartBefore = db.queryForObject("SELECT id FROM carts WHERE user_id = ?", Long.class, AN);
+            var failure = new IllegalStateException("T02 fault at cart clear, afterClear=" + afterClear);
+            doAnswer(call -> {
+                assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+                assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM orders", Integer.class));
+                assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM order_items", Integer.class));
+                if (afterClear) {
+                    call.callRealMethod();
+                    assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM cart_items", Integer.class));
+                    assertEquals(4, stock(1));
+                } else {
+                    assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM cart_items", Integer.class));
+                }
+                throw failure;
+            }).when(target).clearCart(AN);
+
+            assertSame(failure, assertThrows(IllegalStateException.class, () -> orders.create(AN, dineIn())));
+            var after = snapshot();
+            assertEquals(before, after);
+            assertEquals(cartBefore, db.queryForObject("SELECT id FROM carts WHERE user_id = ?", Long.class, AN));
+            System.out.printf("T02 R9 afterClear=%s rollback=true before=%s after=%s%n", afterClear, before, after);
+        }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "byteme.baseline.checkout", matches = "true")
+    void r11CheckoutsWithOppositeItemOrders() throws Exception {
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            for (String schedule : List.of("AN_FIRST", "BINH_FIRST", "SIMULTANEOUS")) {
+                for (int trial = 1; trial <= TRIALS; trial++) {
+                    resetCheckout(5);
+                    db.update("UPDATE foods SET stock_quantity = 5 WHERE id = 2");
+                    addCartItem(AN, 1, 1);
+                    addCartItem(AN, 2, 1);
+                    addCartItem(BINH, 2, 1);
+                    addCartItem(BINH, 1, 1);
+                    var an = checkoutWithStockRead(AN, 1, 2);
+                    var binh = checkoutWithStockRead(BINH, 2, 1);
+                    var race = "BINH_FIRST".equals(schedule) ? overlap(workers, binh, an, true)
+                            : overlap(workers, an, binh, "AN_FIRST".equals(schedule));
+                    boolean snapshotsMatch = race.after().orderCustomers().stream().allMatch(customer ->
+                            itemOrder(race.after(), customer).equals(customer == AN ? List.of(1L, 2L) : List.of(2L, 1L)));
+                    int committed = race.after().orderCustomers().size();
+                    boolean stockMatches = race.after().stock1() == 5 - committed
+                            && race.after().stock2() == 5 - committed;
+                    System.out.printf("T02 R11 schedule=%s trial=%d committedSnapshotsMatch=%s stockMatches=%s %s%n",
+                            schedule, trial, snapshotsMatch, stockMatches, race);
+                }
+            }
+        }
+    }
+
+    private Operation checkoutWithStockRead(long customer, long firstFood, long secondFood) {
+        return new Operation(() -> {
+            foodRows.findById(firstFood).orElseThrow();
+            foodRows.findById(secondFood).orElseThrow();
+        }, () -> orders.create(customer, dineIn()));
+    }
+
+    private static List<Long> itemOrder(Snapshot snapshot, long customer) {
+        return snapshot.orderItems().stream().filter(line -> line.customer() == customer).map(OrderLine::food).toList();
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "byteme.baseline.checkout", matches = "true")
+    void r12ConcurrentFirstAddAndIncrement() throws Exception {
+        try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
+            for (boolean firstAdd : List.of(true, false)) {
+                for (int trial = 1; trial <= TRIALS; trial++) {
+                    resetCheckout(5);
+                    if (firstAdd) {
+                        db.update("DELETE FROM carts WHERE user_id = ?", AN);
+                    } else {
+                        db.update("INSERT INTO carts (user_id) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM carts WHERE user_id = ?)",
+                                AN, AN);
+                        addCartItem(AN, 1, 1);
+                    }
+                    var add = new Operation(() -> readCart(AN), () -> carts.addToCart(AN, new AddToCartRequest(1L, 1)));
+                    var race = overlap(workers, add, add, true);
+                    int cartCount = db.queryForObject("SELECT COUNT(*) FROM carts WHERE user_id = ?", Integer.class, AN);
+                    int successfulAdds = (COMMITTED.equals(race.first()) ? 1 : 0) + (COMMITTED.equals(race.second()) ? 1 : 0);
+                    boolean quantityMatches = cartCount == 1 && race.after().cartItems()
+                            .equals(List.of(new CartLine(AN, 1, successfulAdds + (firstAdd ? 0 : 1))));
+                    System.out.printf("T02 R12 firstAdd=%s trial=%d cartCount=%d successfulAdds=%d quantityMatches=%s %s%n",
+                            firstAdd, trial, cartCount, successfulAdds, quantityMatches, race);
+                }
+            }
+        }
+    }
+
+    private void readCart(long userId) {
+        // Load the same managed collection the service will use during the transaction.
+        cartRows.findByUserId(userId).ifPresent(cart -> cart.getItems().size());
+    }
+
+    private Race overlap(ExecutorService workers, Operation firstOperation, Operation secondOperation,
+                         boolean orderedWrites) throws Exception {
+        return observeRace(workers, attempt -> runOperation(firstOperation, attempt),
+                attempt -> runOperation(secondOperation, attempt), orderedWrites);
+    }
+
+    private Race observeRace(ExecutorService workers, Function<Attempt, String> firstWork,
+                             Function<Attempt, String> secondWork, boolean orderedWrites) throws Exception {
+        var bothReady = new CountDownLatch(2);
+        var firstFinished = new CountDownLatch(1);
+        var first = new Attempt(bothReady, firstFinished, false);
+        var second = new Attempt(bothReady, firstFinished, orderedWrites);
+        var firstResult = workers.submit(() -> {
+            try {
+                return firstWork.apply(first);
+            } finally {
+                firstFinished.countDown();
+            }
+        });
+        var secondResult = workers.submit(() -> secondWork.apply(second));
+        String firstOutcome = firstResult.get(2 * WAIT_SECONDS, TimeUnit.SECONDS);
+        String secondOutcome = secondResult.get(2 * WAIT_SECONDS, TimeUnit.SECONDS);
+        assertNotNull(first.connectionId);
+        assertNotNull(second.connectionId);
+        assertNotEquals(first.connectionId, second.connectionId);
+        return new Race(firstOutcome, secondOutcome, first.connectionId, second.connectionId, snapshot());
+    }
+
+    private String runOperation(Operation operation, Attempt attempt) {
+        try {
+            transactions.executeWithoutResult(status -> {
+                operation.read().run();
+                reachBarrier(attempt, "both transactions to read");
+                operation.write().run();
+            });
+            return COMMITTED;
+        } catch (BusinessException error) {
+            return error.code();
+        } catch (OptimisticLockingFailureException | PessimisticLockingFailureException
+                 | DataIntegrityViolationException error) {
+            Throwable cause = error.getMostSpecificCause();
+            String sql = cause instanceof SQLException sqlError ? " MySQL=" + sqlError.getErrorCode() : "";
+            return error.getClass().getSimpleName() + sql + ": " + cause.getMessage();
+        }
+    }
+
     private ThreadLocal<Attempt> coordinateAfterReservation() {
         ThreadLocal<Attempt> currentAttempt = new ThreadLocal<>();
         // Pause after the real cart and stock reads, before the checkout can flush any changes.
         doAnswer(call -> {
             Object reserved = call.callRealMethod();
-            var attempt = Objects.requireNonNull(currentAttempt.get());
-            assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
-            attempt.connectionId = db.queryForObject("SELECT CONNECTION_ID()", Long.class);
-            attempt.bothReserved.countDown();
-            await(attempt.bothReserved, "both transactions to reserve");
-            if (attempt.waitForFirst) {
-                await(attempt.firstFinished, "the first transaction to finish");
-            }
+            reachBarrier(Objects.requireNonNull(currentAttempt.get()), "both transactions to reserve");
             return reserved;
         }).when(foodTarget()).reserveStock(anyLong(), anyInt());
         return currentAttempt;
@@ -175,38 +465,38 @@ class CheckoutBaselineTest {
 
     private Race race(ExecutorService workers, ThreadLocal<Attempt> currentAttempt,
                       long firstCustomer, long secondCustomer) throws Exception {
-        var bothReserved = new CountDownLatch(2);
-        var firstFinished = new CountDownLatch(1);
-        var first = new Attempt(bothReserved, firstFinished, false);
-        var second = new Attempt(bothReserved, firstFinished, true);
-        var firstResult = workers.submit(() -> {
-            try {
-                return checkout(currentAttempt, first, firstCustomer);
-            } finally {
-                firstFinished.countDown();
-            }
-        });
-        var secondResult = workers.submit(() -> checkout(currentAttempt, second, secondCustomer));
-        String firstOutcome = firstResult.get(2 * WAIT_SECONDS, TimeUnit.SECONDS);
-        String secondOutcome = secondResult.get(2 * WAIT_SECONDS, TimeUnit.SECONDS);
-        assertEquals("COMMITTED", firstOutcome, "The first transaction must commit in this schedule");
-        assertNotNull(first.connectionId);
-        assertNotNull(second.connectionId);
-        assertNotEquals(first.connectionId, second.connectionId);
-        return new Race(firstOutcome, secondOutcome, first.connectionId, second.connectionId, snapshot());
+        var race = observeRace(workers, attempt -> checkout(currentAttempt, attempt, firstCustomer),
+                attempt -> checkout(currentAttempt, attempt, secondCustomer), true);
+        assertEquals(COMMITTED, race.first(), "The first transaction must commit in this schedule");
+        return race;
     }
 
     private String checkout(ThreadLocal<Attempt> currentAttempt, Attempt attempt, long customer) {
         currentAttempt.set(attempt);
         try {
             orders.create(customer, dineIn());
-            return "COMMITTED";
+            return COMMITTED;
         } catch (BusinessException error) {
             return error.code();
         } catch (OptimisticLockingFailureException error) {
             return error.getClass().getSimpleName() + ": " + error.getMostSpecificCause().getMessage();
         } finally {
             currentAttempt.remove();
+        }
+    }
+
+    private void reachBarrier(Attempt attempt, String event) {
+        assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+        attempt.connectionId = db.queryForObject("SELECT CONNECTION_ID()", Long.class);
+        attempt.bothReady.countDown();
+        try {
+            await(attempt.bothReady, event);
+            if (attempt.waitForFirst) {
+                await(attempt.firstFinished, "the first transaction to finish");
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("Interrupted while coordinating " + event, error);
         }
     }
 
@@ -229,7 +519,8 @@ class CheckoutBaselineTest {
             db.update("DELETE FROM order_items");
             db.update("DELETE FROM orders");
             db.update("DELETE FROM cart_items");
-            db.update("UPDATE foods SET stock_quantity = ? WHERE id = 1", firstStock);
+            db.update("UPDATE foods SET stock_quantity = ?, price = ?, description = ?, status = 'ACTIVE' WHERE id = 1",
+                    firstStock, ORIGINAL_PRICE, ORIGINAL_DESCRIPTION);
             db.update("UPDATE foods SET stock_quantity = 1 WHERE id = 2");
         });
     }
@@ -259,18 +550,22 @@ class CheckoutBaselineTest {
     }
 
     private static final class Attempt {
-        private final CountDownLatch bothReserved;
+        private final CountDownLatch bothReady;
         private final CountDownLatch firstFinished;
         private final boolean waitForFirst;
         private Long connectionId;
 
-        private Attempt(CountDownLatch bothReserved, CountDownLatch firstFinished, boolean waitForFirst) {
-            this.bothReserved = bothReserved;
+        private Attempt(CountDownLatch bothReady, CountDownLatch firstFinished, boolean waitForFirst) {
+            this.bothReady = bothReady;
             this.firstFinished = firstFinished;
             this.waitForFirst = waitForFirst;
         }
     }
 
+    private enum CartChange { ADD, UPDATE, REMOVE }
+    private enum AdminChange { DETAILS, ABSOLUTE_STOCK, DEACTIVATE }
+    private record Operation(Runnable read, Runnable write) {}
+    private record PricedOrder(String status, boolean cancelled, BigDecimal unitPrice) {}
     private record OrderLine(long customer, long food, int quantity) {}
     private record CartLine(long customer, long food, int quantity) {}
     private record Snapshot(List<Long> orderCustomers, List<OrderLine> orderItems, int stock1, int stock2,
