@@ -132,16 +132,18 @@ class CheckoutBaselineTest {
     @Test
     @EnabledIfSystemProperty(named = "byteme.baseline.checkout", matches = "true")
     void r2TwoCheckoutsOnSameCart() throws Exception {
-        var currentAttempt = coordinateAfterReservation();
+        // Release both callers before the owner lock; only one can reach stock reservation.
+        var checkout = new Operation(() -> {}, () -> orders.create(AN, dineIn()));
         try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
             for (int trial = 1; trial <= TRIALS; trial++) {
                 resetCheckout(5);
                 addCartItem(AN, 1, 1);
-                var race = race(workers, currentAttempt, AN, AN);
+                var race = overlap(workers, checkout, checkout, false);
                 var expected = new Snapshot(List.of(AN), List.of(new OrderLine(AN, 1, 1)), 4, 1, List.of());
-                boolean matches = race.first().equals("COMMITTED") && race.second().equals("EMPTY_CART")
+                boolean matches = List.of(race.first(), race.second()).containsAll(List.of(COMMITTED, "EMPTY_CART"))
                         && race.after().equals(expected);
                 logRace("R2", trial, AN, AN, race, matches);
+                assertTrue(matches, race::toString);
             }
         }
     }

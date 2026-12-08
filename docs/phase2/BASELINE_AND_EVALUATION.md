@@ -166,6 +166,12 @@ New-Item -ItemType Directory -Force target/phase2/t02-r1-r3 | Out-Null
 
 Log chứa SQL Hibernate và mỗi lượt có một dòng `T02`. R1/R2 ghi `matchesExpected` để đối chiếu với tiêu chí Phase 2 và cần bật thuộc tính `byteme.baseline.checkout` vì lịch này cố ý để cả hai giao dịch vượt qua bước đọc trước commit. R3 là test hồi quy luôn chạy. Phần kiểm sau khi thêm khóa cần điều phối điểm chờ theo giao thức ở T04.
 
+Để tái lập lịch baseline trước khóa User, dùng bộ test tại commit `af5fb5a`. Từ T05, ca R2 mở chốt trước khi lấy khóa User. Test hồi quy trong `OrderIntegrationTest` quan sát giao dịch chờ trên MySQL và kiểm trạng thái sau commit cho R2, R6 và R12. Hai điểm rollback của R9 tiếp tục chạy trong `CheckoutBaselineTest`.
+
+Khi bật `byteme.baseline.checkout`, các phép quan sát R6/R12 cũ vẫn cố ý nạp giỏ trước khi gọi service. Lịch này tạo read view trước khóa User. Các ca nghiệm thu T05 bên dưới đi qua điểm vào ghi với khóa User trước lần đọc giỏ, đúng điều kiện giao dịch ghép của T04.
+
+**Kiểm tra T05 ngày 08/12/2026.** Trên MySQL 8.4.13, cả 270 lượt (9 lịch × 30) đều quan sát được connection thứ hai đang chờ `SELECT id FROM users … FOR UPDATE`. Sau khi nhả khóa, checkout kép lưu một đơn, trả `EMPTY_CART` cho lượt sau. Các thao tác thêm/sửa/xóa chạy cùng checkout cho kết quả đúng theo thứ tự commit. Hai lần thêm món đầu tạo một giỏ với số lượng 2, hai lần tăng một dòng từ 1 cho số lượng 3. Trong khi giữ khóa, GET cùng giỏ và thao tác ghi giỏ của user khác đều hoàn tất. [Test tranh chấp giỏ](../../src/test/java/org/example/OrderIntegrationTest.java)
+
 Chạy toàn bộ suite với thuộc tính baseline bật cho kết quả 93 bài, 0 thất bại, 0 lỗi và 0 bỏ qua.
 
 ### Kết quả T02 của B cho R6, R7, R9 checkout, R11 và R12

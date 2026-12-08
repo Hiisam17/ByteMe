@@ -7,6 +7,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -276,6 +281,96 @@ class OrderIntegrationTest {
         assertEquals(before, stock(5));
         assertEquals(3, carts.getCart(4L).items().size());
         assertEquals(8, db.queryForObject("SELECT COUNT(*) FROM orders", Integer.class));
+    }
+
+    private enum CartAction { CHECKOUT, ADD_ONE, ADD_TWO, UPDATE, REMOVE }
+
+    @ParameterizedTest(name = "{0} then {1}, initial quantity {2}")
+    @CsvSource({
+            // first, second, initial, second result, ordered qty (food 1/2), cart qty (food 1/2)
+            "CHECKOUT, CHECKOUT, 1, EMPTY_CART,          1,0, 0,0",
+            "CHECKOUT, ADD_TWO,  1, OK,                  1,0, 0,1",
+            "ADD_TWO, CHECKOUT,  1, OK,                  1,1, 0,0",
+            "CHECKOUT, UPDATE,   1, CART_ITEM_NOT_FOUND, 1,0, 0,0",
+            "UPDATE, CHECKOUT,   1, OK,                  3,0, 0,0",
+            "CHECKOUT, REMOVE,   1, CART_ITEM_NOT_FOUND, 1,0, 0,0",
+            "REMOVE, CHECKOUT,   1, EMPTY_CART,          0,0, 0,0",
+            "ADD_ONE, ADD_ONE,   0, OK,                  0,0, 2,0",
+            "ADD_ONE, ADD_ONE,   1, OK,                  0,0, 3,0"
+    })
+    void cartWritersWaitForOwnerAndReadCommittedCart(CartAction first, CartAction second, int initial,
+            String expectedResult, int orderedOne, int orderedTwo, int cartOne, int cartTwo) throws Exception {
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            for (int trial = 0; trial < 30; trial++) {
+                db.update("DELETE FROM order_items");
+                db.update("DELETE FROM orders");
+                db.update("DELETE FROM carts WHERE user_id = 6");
+                db.update("UPDATE foods SET stock_quantity = 10 WHERE id IN (1, 2)");
+                if (initial > 0) carts.addToCart(6, add(1, initial));
+                long line = db.queryForObject("""
+                        SELECT COALESCE(MAX(i.id), 0) FROM cart_items i JOIN carts c ON c.id = i.cart_id
+                        WHERE c.user_id = 6""", Long.class);
+                boolean checkOtherUser = trial == 0;
+                var waiting = transactions.execute(status -> {
+                    performCartAction(first, line);
+                    var connection = new CompletableFuture<Long>();
+                    var result = workers.submit(() -> {
+                        try {
+                            transactions.executeWithoutResult(tx -> {
+                                connection.complete(db.queryForObject("SELECT CONNECTION_ID()", Long.class));
+                                performCartAction(second, line);
+                            });
+                            return "OK";
+                        } catch (BusinessException error) {
+                            return error.code();
+                        }
+                    });
+                    try {
+                        long id = connection.get(5, TimeUnit.SECONDS);
+                        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                        while (db.queryForList("SHOW FULL PROCESSLIST").stream().noneMatch(row ->
+                                ((Number) row.get("Id")).longValue() == id
+                                        && String.valueOf(row.get("Info")).contains("FROM users WHERE id =")
+                                        && String.valueOf(row.get("Info")).contains("FOR UPDATE"))) {
+                            assertFalse(result.isDone(), "Second command bypassed the owner lock");
+                            assertTrue(System.nanoTime() < deadline, "Owner locking read not observed");
+                            Thread.sleep(5);
+                        }
+                        if (checkOtherUser) {
+                            workers.submit(() -> {
+                                carts.getCart(6);
+                                carts.addToCart(5, add(3, 1));
+                            }).get(5, TimeUnit.SECONDS);
+                        }
+                    } catch (Exception error) {
+                        throw new AssertionError("Could not observe competing transactions", error);
+                    }
+                    return result;
+                });
+                assertEquals(expectedResult, waiting.get(5, TimeUnit.SECONDS));
+                assertEquals(1, cartRows(6));
+                assertEquals(orderedOne > 0 ? 1 : 0, db.queryForObject("SELECT COUNT(*) FROM orders", Integer.class));
+                for (int foodId : List.of(1, 2)) {
+                    int ordered = foodId == 1 ? orderedOne : orderedTwo;
+                    assertEquals(ordered, db.queryForObject(
+                            "SELECT COALESCE(SUM(quantity), 0) FROM order_items WHERE food_id = ?", Integer.class, foodId));
+                    assertEquals(10 - ordered, stock(foodId));
+                    assertEquals(foodId == 1 ? cartOne : cartTwo, db.queryForObject("""
+                            SELECT COALESCE(SUM(i.quantity), 0) FROM cart_items i JOIN carts c ON c.id = i.cart_id
+                            WHERE c.user_id = 6 AND i.food_id = ?""", Integer.class, foodId));
+                }
+            }
+        }
+    }
+
+    private void performCartAction(CartAction action, long line) {
+        switch (action) {
+            case CHECKOUT -> service.create(6, dineIn());
+            case ADD_ONE -> carts.addToCart(6, add(1, 1));
+            case ADD_TWO -> carts.addToCart(6, add(2, 1));
+            case UPDATE -> carts.updateCartItem(6, line, new UpdateCartItemRequest(3));
+            case REMOVE -> carts.removeCartItem(6, line);
+        }
     }
 
     private static AddToCartRequest add(long foodId, int quantity) {
