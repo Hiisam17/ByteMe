@@ -1,0 +1,429 @@
+{
+  "source": {
+    "dataset": "khanhtoanle/byteme-t01-510f641",
+    "dataset_version": 1,
+    "kernel": "khanhtoanle/byteme-t03-cpu-baseline",
+    "baseline": "510f6415b6af535ceec77213f0b0c7d5082123f7",
+    "profile": "A-steps",
+    "repo_notebook_sha256": "04d2f6b314d258e75296285bcd114c7c1b2c6371d3ef9b2ef729dced4f9a46dd",
+    "submitted_notebook_sha256": "3f92ec4e577cb0f51fc67ce5714d2dc81b59195e968c8e6f0289adfd34cd23aa",
+    "kernel_version": 2,
+    "submitted_at_utc": "2026-12-07T13:52:10.1122506+00:00",
+    "kernel_url": "https://www.kaggle.com/code/khanhtoanle/byteme-t03-cpu-baseline",
+    "dataset_url": "https://www.kaggle.com/datasets/khanhtoanle/byteme-t01-510f641",
+    "output_prefix": "byteme-t03-20261207T135232700440Z"
+  },
+  "manifest": {
+    "created_at_utc": "2026-12-07T13:52:32.701334+00:00",
+    "commit": "510f6415b6af535ceec77213f0b0c7d5082123f7",
+    "mode": "baseline",
+    "platform": "Kaggle CPU",
+    "dataset": {
+      "slug": "byteme-t01-510f641",
+      "mount": "/kaggle/input/datasets/khanhtoanle/byteme-t01-510f641",
+      "sha256": {
+        "application.jar": "1df87fbe7d5f045ff28809ec77f7d40171553f05ac022c61631e030a2f2f9812",
+        "schema.sql": "287a0b47c078386182ff1ccc691c7ab2d908e30fb0c578531d9e56f4ee7aa870",
+        "seed.sql": "d8bc88c402e841484200a287309d039c073b0eb4db4fd170d7520ff148a2621e"
+      }
+    },
+    "host": {
+      "cpu_model": "AMD EPYC 7B12",
+      "cpu_logical": 4,
+      "cpu_affinity_count": 4,
+      "cpu_quota": "400000 100000",
+      "cpu_quota_v1": null,
+      "cpu_period_v1": null,
+      "ram_bytes": 33658159104,
+      "ram_cgroup_max": "32212254720",
+      "machine": "x86_64",
+      "kernel": "6.18.55+",
+      "os_release": "PRETTY_NAME=\"Ubuntu 24.04.5 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"24.04\"\nVERSION=\"24.04.5 LTS (Noble Numbat)\"\nVERSION_CODENAME=noble\nID=ubuntu\nID_LIKE=debian\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nUBUNTU_CODENAME=noble\nLOGO=ubuntu-logo",
+      "python": "3.13.18"
+    },
+    "kaggle_metadata": {
+      "KAGGLE_KERNEL_RUN_TYPE": "Batch",
+      "KAGGLE_DOCKER_IMAGE": "gcr.io/kaggle-images/python@sha256:7de5e1496c568335455c8bb1f86f5c36f0591e87e92e9aa9f0eefcd07f227c66"
+    },
+    "native_processes": true,
+    "network": {
+      "base_url": "http://localhost:8080",
+      "tunnel": false
+    },
+    "application": {
+      "jvm_flags": [
+        "-Xms2g",
+        "-Xmx6g"
+      ],
+      "settings": {
+        "SERVER_PORT": "8080",
+        "SERVER_ADDRESS": "127.0.0.1",
+        "AUTH_LOGIN_EMAIL_LIMIT": "1000000",
+        "AUTH_LOGIN_IP_LIMIT": "1000000",
+        "AUTH_LOGIN_WINDOW_SECONDS": "900",
+        "SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE": "50",
+        "SERVER_TOMCAT_THREADS_MAX": "200"
+      }
+    },
+    "workload": {
+      "script_sha256": "014d4a55d0c437af97132aee19c100a43c11ddaf454151f1443cdaa2bb0603a1",
+      "profiles": [
+        "A-steps"
+      ],
+      "repetitions": 1,
+      "a_ramp": [
+        {
+          "duration": "30s",
+          "target": 50
+        },
+        {
+          "duration": "60s",
+          "target": 200
+        },
+        {
+          "duration": "60s",
+          "target": 500
+        },
+        {
+          "duration": "30s",
+          "target": 0
+        }
+      ],
+      "a_steps": {
+        "levels": [
+          5,
+          10,
+          20,
+          50,
+          100,
+          200
+        ],
+        "ramp_seconds": 5,
+        "settle_seconds": 30,
+        "measure_seconds": 75,
+        "tail_seconds": 15
+      },
+      "a_step_limits": {
+        "p95_ms": 500,
+        "p99_ms": 1200,
+        "failure_rate_pct": 1
+      },
+      "b2_seconds": 120,
+      "b2_vus": 20,
+      "b2_initial_stock": 5000,
+      "think_seconds": 0.1,
+      "warmup_seconds": 60,
+      "warmup_vus": 20,
+      "settle_seconds": 15,
+      "process_sample_seconds": 1
+    },
+    "runtime": {
+      "java": {
+        "version": "openjdk version \"21.0.9\" 2025-10-21 LTS\nOpenJDK Runtime Environment Temurin-21.0.9+10 (build 21.0.9+10-LTS)\nOpenJDK 64-Bit Server VM Temurin-21.0.9+10 (build 21.0.9+10-LTS, mixed mode, sharing)",
+        "archive_sha256": "aeab55d064a1a27a3744b0880b9b414077b4ed2b1790817eea3df60aec946431",
+        "binary_sha256": "e865867065e48928c58293f30e7ae26a79c842f8607fa51d7e2e9fb90b602786",
+        "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.9%2B10/OpenJDK21U-jre_x64_linux_hotspot_21.0.9_10.tar.gz"
+      },
+      "mysql": {
+        "version": "/tmp/byteme-runtime-izgm5lyb/mysql/bin/mysqld  Ver 8.4.13 for Linux on x86_64 (MySQL Community Server - GPL)",
+        "archive_sha256": "5dfbb764f731df40ef9e4f5d69aed32bdac8ba1af20bd96b7d40a942d83d4ed2",
+        "binary_sha256": "378b4f975414111d532438368c6d5e257a415bdcc4e897009bbbb15c214e33ab",
+        "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-linux-glibc2.28-x86_64-minimal.tar.xz",
+        "libraries": {
+          "mysql": "linux-vdso.so.1\n\tlibpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0\n\tlibdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2\n\tlibssl.so.3 => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libssl.so.3\n\tlibcrypto.so.3 => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libcrypto.so.3\n\tlibresolv.so.2 => /lib/x86_64-linux-gnu/libresolv.so.2\n\tlibrt.so.1 => /lib/x86_64-linux-gnu/librt.so.1\n\tlibncurses.so.6 => /lib/x86_64-linux-gnu/libncurses.so.6\n\tlibtinfo.so.6 => /lib/x86_64-linux-gnu/libtinfo.so.6\n\tlibstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6\n\tlibgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6\n\t/lib64/ld-linux-x86-64.so.2",
+          "mysqld": "linux-vdso.so.1\n\tlibpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0\n\tlibssl.so.3 => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libssl.so.3\n\tlibcrypto.so.3 => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libcrypto.so.3\n\tlibrt.so.1 => /lib/x86_64-linux-gnu/librt.so.1\n\tlibprotobuf-lite.so.24.4.0 => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libprotobuf-lite.so.24.4.0\n\tlibabsl_log_internal_check_op.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_internal_check_op.so\n\tlibabsl_leak_check.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_leak_check.so\n\tlibabsl_die_if_null.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_die_if_null.so\n\tlibabsl_log_internal_conditions.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_internal_conditions.so\n\tlibabsl_log_internal_message.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_internal_message.so\n\tlibabsl_log_internal_nullguard.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_internal_nullguard.so\n\tlibabsl_examine_stack.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_examine_stack.so\n\tlibabsl_log_internal_format.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_internal_format.so\n\tlibabsl_log_internal_proto.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_internal_proto.so\n\tlibabsl_log_internal_log_sink_set.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_internal_log_sink_set.so\n\tlibabsl_log_sink.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_sink.so\n\tlibabsl_log_entry.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_entry.so\n\tlibabsl_flags.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_flags.so\n\tlibabsl_flags_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_flags_internal.so\n\tlibabsl_flags_marshalling.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_flags_marshalling.so\n\tlibabsl_flags_reflection.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_flags_reflection.so\n\tlibabsl_flags_config.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_flags_config.so\n\tlibabsl_flags_program_name.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_flags_program_name.so\n\tlibabsl_flags_private_handle_accessor.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_flags_private_handle_accessor.so\n\tlibabsl_flags_commandlineflag.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_flags_commandlineflag.so\n\tlibabsl_flags_commandlineflag_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_flags_commandlineflag_internal.so\n\tlibabsl_log_initialize.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_initialize.so\n\tlibabsl_log_globals.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_globals.so\n\tlibabsl_log_internal_globals.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_internal_globals.so\n\tlibabsl_raw_hash_set.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_raw_hash_set.so\n\tlibabsl_hash.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_hash.so\n\tlibabsl_city.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_city.so\n\tlibabsl_low_level_hash.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_low_level_hash.so\n\tlibabsl_hashtablez_sampler.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_hashtablez_sampler.so\n\tlibabsl_statusor.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_statusor.so\n\tlibabsl_status.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_status.so\n\tlibabsl_cord.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_cord.so\n\tlibabsl_cordz_info.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_cordz_info.so\n\tlibabsl_cord_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_cord_internal.so\n\tlibabsl_cordz_functions.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_cordz_functions.so\n\tlibabsl_exponential_biased.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_exponential_biased.so\n\tlibabsl_cordz_handle.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_cordz_handle.so\n\tlibabsl_crc_cord_state.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_crc_cord_state.so\n\tlibabsl_crc32c.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_crc32c.so\n\tlibabsl_crc_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_crc_internal.so\n\tlibabsl_crc_cpu_detect.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_crc_cpu_detect.so\n\tlibabsl_bad_optional_access.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_bad_optional_access.so\n\tlibabsl_str_format_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_str_format_internal.so\n\tlibabsl_strerror.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_strerror.so\n\tlibabsl_synchronization.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_synchronization.so\n\tlibabsl_stacktrace.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_stacktrace.so\n\tlibabsl_symbolize.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_symbolize.so\n\tlibabsl_debugging_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_debugging_internal.so\n\tlibabsl_demangle_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_demangle_internal.so\n\tlibabsl_graphcycles_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_graphcycles_internal.so\n\tlibabsl_kernel_timeout_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_kernel_timeout_internal.so\n\tlibabsl_malloc_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_malloc_internal.so\n\tlibabsl_time.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_time.so\n\tlibabsl_strings.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_strings.so\n\tlibabsl_string_view.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_string_view.so\n\tlibabsl_throw_delegate.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_throw_delegate.so\n\tlibabsl_strings_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_strings_internal.so\n\tlibabsl_base.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_base.so\n\tlibabsl_spinlock_wait.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_spinlock_wait.so\n\tlibabsl_int128.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_int128.so\n\tlibabsl_civil_time.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_civil_time.so\n\tlibabsl_time_zone.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_time_zone.so\n\tlibabsl_bad_variant_access.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_bad_variant_access.so\n\tlibabsl_raw_logging_internal.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_raw_logging_internal.so\n\tlibabsl_log_severity.so => /tmp/byteme-runtime-izgm5lyb/mysql/bin/../lib/private/libabsl_log_severity.so\n\tlibaio.so.1 => /tmp/byteme-runtime-izgm5lyb/compat-lib/libaio.so.1\n\tlibnuma.so.1 => /lib/x86_64-linux-gnu/libnuma.so.1\n\tlibdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2\n\tlibstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6\n\tlibm.so.6 => /lib/x86_64-linux-gnu/libm.so.6\n\tlibgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6\n\t/lib64/ld-linux-x86-64.so.2"
+        }
+      },
+      "k6": {
+        "version": "k6 v1.8.0 (commit/23d89b9b7c, go1.26.4, linux/amd64)",
+        "archive_sha256": "a16c98a1b02a5f96cf834d0d03ceeaa974ab25874531f2a494a76bc975dc78a7",
+        "binary_sha256": "77b6e7263c67aa96578f9cf03305116768af64282adcedfae92e5a4c30dbbe32",
+        "url": "https://github.com/grafana/k6/releases/download/v1.8.0/k6-v1.8.0-linux-amd64.tar.gz"
+      },
+      "spring_boot": "3.5.16"
+    },
+    "host_runtime_fingerprint_sha256": "fdc96302d7141e3263daceee69b16b06e3f4e960bc60ec9cdf0ddc1896cf7a48",
+    "finished_at_utc": "2026-12-07T14:07:24.146572+00:00"
+  },
+  "trial_count": 1,
+  "same_host_runtime_fingerprint_as_t03_ramp": false,
+  "setup": {
+    "mysql_ready_seconds": 2.012,
+    "application_ready_seconds": 10.202,
+    "mysql_variables": {
+      "version": "8.4.13",
+      "isolation": "REPEATABLE-READ",
+      "sql_mode": "ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION",
+      "time_zone": "+00:00",
+      "charset": "utf8mb4",
+      "collation": "utf8mb4_0900_as_ci",
+      "buffer_pool_bytes": "536870912",
+      "max_connections": "151",
+      "lock_wait_timeout": "50",
+      "performance_schema": "1"
+    },
+    "t01_seed_counts": {
+      "users": 8,
+      "categories": 6,
+      "foods": 18,
+      "carts": 5,
+      "cart_items": 6,
+      "orders": 8,
+      "order_items": 16
+    },
+    "fixture_counts": {
+      "users": 8,
+      "categories": 6,
+      "foods": 18,
+      "carts": 5,
+      "cart_items": 6,
+      "orders": 8,
+      "order_items": 16
+    },
+    "stock_before_measurement": null,
+    "active_foods": 17,
+    "pho_matches": 2,
+    "seed_customer_cart_size": 3
+  },
+  "capacity": {
+    "thresholds": {
+      "p95_ms": 500,
+      "p99_ms": 1200,
+      "failure_rate_pct": 1
+    },
+    "steps": [
+      {
+        "vus": 5,
+        "active_vus": [
+          5
+        ],
+        "measurement_seconds": 75,
+        "requests": 7619,
+        "successful": 7619,
+        "failed": 0,
+        "success_rps": 101.587,
+        "failure_rate_pct": 0.0,
+        "latency": {
+          "avg_ms": 23.834,
+          "max_ms": 127.963,
+          "p50_ms": 2.687,
+          "p90_ms": 88.612,
+          "p95_ms": 92.71,
+          "p99_ms": 98.776
+        },
+        "routes": {
+          "cart": 1905,
+          "food_search": 1905,
+          "foods": 1905,
+          "login": 1904
+        },
+        "status_counts": {
+          "200": 7619
+        },
+        "checks": {
+          "p95": true,
+          "p99": true,
+          "failure_rate": true
+        },
+        "passes": true
+      },
+      {
+        "vus": 10,
+        "active_vus": [
+          10
+        ],
+        "measurement_seconds": 75,
+        "requests": 11249,
+        "successful": 11249,
+        "failed": 0,
+        "success_rps": 149.987,
+        "failure_rate_pct": 0.0,
+        "latency": {
+          "avg_ms": 41.122,
+          "max_ms": 289.123,
+          "p50_ms": 5.884,
+          "p90_ms": 152.062,
+          "p95_ms": 176.559,
+          "p99_ms": 211.386
+        },
+        "routes": {
+          "cart": 2811,
+          "food_search": 2813,
+          "foods": 2814,
+          "login": 2811
+        },
+        "status_counts": {
+          "200": 11249
+        },
+        "checks": {
+          "p95": true,
+          "p99": true,
+          "failure_rate": true
+        },
+        "passes": true
+      },
+      {
+        "vus": 20,
+        "active_vus": [
+          20
+        ],
+        "measurement_seconds": 75,
+        "requests": 11432,
+        "successful": 11432,
+        "failed": 0,
+        "success_rps": 152.427,
+        "failure_rate_pct": 0.0,
+        "latency": {
+          "avg_ms": 105.55,
+          "max_ms": 532.216,
+          "p50_ms": 12.329,
+          "p90_ms": 403.63,
+          "p95_ms": 425.434,
+          "p99_ms": 456.843
+        },
+        "routes": {
+          "cart": 2858,
+          "food_search": 2858,
+          "foods": 2857,
+          "login": 2859
+        },
+        "status_counts": {
+          "200": 11432
+        },
+        "checks": {
+          "p95": true,
+          "p99": true,
+          "failure_rate": true
+        },
+        "passes": true
+      },
+      {
+        "vus": 50,
+        "active_vus": [
+          50
+        ],
+        "measurement_seconds": 75,
+        "requests": 11444,
+        "successful": 11444,
+        "failed": 0,
+        "success_rps": 152.587,
+        "failure_rate_pct": 0.0,
+        "latency": {
+          "avg_ms": 302.255,
+          "max_ms": 1308.699,
+          "p50_ms": 37.794,
+          "p90_ms": 1117.76,
+          "p95_ms": 1141.956,
+          "p99_ms": 1189.046
+        },
+        "routes": {
+          "cart": 2860,
+          "food_search": 2860,
+          "foods": 2860,
+          "login": 2864
+        },
+        "status_counts": {
+          "200": 11444
+        },
+        "checks": {
+          "p95": false,
+          "p99": true,
+          "failure_rate": true
+        },
+        "passes": false
+      },
+      {
+        "vus": 100,
+        "active_vus": [
+          100
+        ],
+        "measurement_seconds": 75,
+        "requests": 11572,
+        "successful": 11572,
+        "failed": 0,
+        "success_rps": 154.293,
+        "failure_rate_pct": 0.0,
+        "latency": {
+          "avg_ms": 622.467,
+          "max_ms": 2889.135,
+          "p50_ms": 92.369,
+          "p90_ms": 2255.087,
+          "p95_ms": 2310.801,
+          "p99_ms": 2448.367
+        },
+        "routes": {
+          "cart": 2893,
+          "food_search": 2892,
+          "foods": 2890,
+          "login": 2897
+        },
+        "status_counts": {
+          "200": 11572
+        },
+        "checks": {
+          "p95": false,
+          "p99": false,
+          "failure_rate": true
+        },
+        "passes": false
+      },
+      {
+        "vus": 200,
+        "active_vus": [
+          200
+        ],
+        "measurement_seconds": 75,
+        "requests": 11625,
+        "successful": 11625,
+        "failed": 0,
+        "success_rps": 155.0,
+        "failure_rate_pct": 0.0,
+        "latency": {
+          "avg_ms": 1264.184,
+          "max_ms": 9339.232,
+          "p50_ms": 258.073,
+          "p90_ms": 4430.947,
+          "p95_ms": 4662.368,
+          "p99_ms": 5566.018
+        },
+        "routes": {
+          "cart": 2902,
+          "food_search": 2905,
+          "foods": 2909,
+          "login": 2909
+        },
+        "status_counts": {
+          "200": 11625
+        },
+        "checks": {
+          "p95": false,
+          "p99": false,
+          "failure_rate": true
+        },
+        "passes": false
+      }
+    ],
+    "highest_passing_vus": 20,
+    "first_failing_vus": 50
+  },
+  "measured_artifact_sha256": {
+    "k6-results.csv.gz": "e53097e2e4363df1eb5b5dead8d25cf89a0d9b2efb16492d24544a02b05f7235",
+    "capacity.json": "8a9a2955ecc4e3cbab8c551fbaaf7f8d552e2ae65be405465360af14b73d7e00",
+    "metrics.json": "9303910c0eeb3ca89789fa34517bb73faaf93e4a91a83f8b8af9a59b363e90da",
+    "process.csv": "f19d84fba77d16e10e3ff9063addc5b656a91579f5db288a6a9cac6e9bc336f9",
+    "k6-summary.json": "ffd4053a8980d37a181f09c50dae8aa50a412c920b3a11dc7ddd37463566d9c8"
+  },
+  "smoke_check": {
+    "profile": "A-steps",
+    "requests": 4,
+    "successful": 4,
+    "routes": [
+      "cart",
+      "food_search",
+      "foods",
+      "login"
+    ],
+    "artifact": "A-steps-01/smoke/metrics.json",
+    "sha256": "e9a2ad6d1d408a7acfe94fa7a5180c355f9a48d9a6492d7f7b8474cb0df92b46"
+  }
+}
