@@ -209,6 +209,27 @@ New-Item -ItemType Directory -Force target/phase2/t02-b | Out-Null
 
 Các dòng `T02` ghi kết quả từng lượt và SQL Hibernate nằm trong cùng log. Các ca tranh chấp bật bằng `byteme.baseline.checkout` để ghi nhận sai lệch ở baseline. R9 checkout chạy mặc định và assert rollback. Lượt xác minh toàn bộ suite bỏ `-Dtest=CheckoutBaselineTest` và ghi vào `target/phase2/t02-b/full-suite.log`, với 98 bài, 0 thất bại, 0 lỗi và 0 bỏ qua.
 
+### Kết quả T06 trên MySQL
+
+Ngày 10/12/2026, chạy trên MySQL 8.4.13/InnoDB ở `REPEATABLE-READ`. R1 đặt điểm chờ sau khi hai khách đã đọc giỏ và trước khi xin khóa Food. R7 và R11 giữ bước nạp trước Food để kiểm dữ liệu JPA sau locking read. Các ca này kiểm trực tiếp kết quả commit, trạng thái kho và dữ liệu đơn. [CheckoutBaselineTest](../../src/test/java/org/example/CheckoutBaselineTest.java)
+
+| Ca | Kết quả sau khi khóa Food |
+| --- | --- |
+| R1, hai khách đặt phần cuối | Cả 60 lượt đều có một đơn, tồn cuối bằng 0. Khách còn lại nhận `INSUFFICIENT_STOCK` và giữ nguyên giỏ, kể cả khi đảo người commit trước. |
+| R3 và R9, rollback checkout | Thiếu số lượng ở món thứ hai trả HTTP `409 INSUFFICIENT_STOCK`. Cả hai điểm gây lỗi sau khi ghi đơn và khi dọn giỏ đều rollback đúng đơn, dòng đơn, tồn và giỏ. |
+| R7, Admin và checkout/hoàn kho | Cả 360 lượt (12 lịch × 30) khớp thứ tự commit về giá, mô tả, trạng thái bán, tồn cuối và snapshot đơn. Đặt tồn tuyệt đối rồi checkout cho tồn 8 từ 9. Đặt 9 rồi hoàn một phần cho tồn 10. Hủy đơn sau khi ngừng bán hoàn được tồn và giữ trạng thái `INACTIVE`. |
+| R11, hai giỏ có thứ tự món ngược nhau | Cả hai đơn commit trong 90/90 lượt, gồm 30 lượt cho ghi đồng thời. Mỗi món còn 3 từ mức đầu 5. Hai đơn giữ thứ tự dòng tương ứng với từng giỏ. Trace SQL kèm bind ở lịch người dùng 5 commit trước cho thấy cả hai connection đọc Food theo PK 1 rồi 2 với `FOR UPDATE` trước `INSERT INTO orders`. |
+
+Một test độc lập giữ khóa món 1 và quan sát checkout có giỏ [2, 1] đang chờ trên MySQL. Trong lúc chờ, connection giữ khóa vẫn lấy được món 2 bằng `FOR UPDATE NOWAIT`. Sau commit, checkout thứ hai nhận lỗi thiếu tồn và giữ nguyên giỏ. Một test khác kiểm tra cập nhật tồn tuyệt đối, giữ kho rồi hoàn kho trong cùng giao dịch cho tồn cuối 8 (9 − 2 + 1). Lượt suite bật các ca tranh chấp đạt 108/108. Lượt xác minh bổ sung đạt 12/12, gồm hai test trên và 10 test OrderService.
+
+Để đối chiếu SQL với từng lượt trên Windows, bật `byteme.baseline.checkout` và ghi thêm tham số bind trên bộ dữ liệu test.
+
+```powershell
+New-Item -ItemType Directory -Force target/phase2/t06 | Out-Null
+.\mvnw.cmd -B -ntp '-Dbyteme.baseline.checkout=true' '-Dlogging.level.org.hibernate.SQL=DEBUG' `
+  '-Dlogging.level.org.hibernate.orm.jdbc.bind=TRACE' test *> target/phase2/t06/mysql.log
+```
+
 ## 7. Kịch bản dễ sửa và chi phí thay đổi
 
 | ID | Cùng một thay đổi thử cho hai thiết kế | Phase 1 dự kiến từ lần đọc code | Thành công Phase 2 |

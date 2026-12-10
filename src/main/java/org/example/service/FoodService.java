@@ -8,6 +8,7 @@ import org.example.entity.Food;
 import org.example.repository.CategoryRepository;
 import org.example.repository.FoodRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
@@ -74,7 +75,7 @@ public class FoodService {
 
     @Transactional
     public FoodDto updateFood(Long id, FoodRequest request) {
-        Food food = findFood(id);
+        Food food = lockFood(id);
         requireCategory(request.categoryId());
 
         String name = request.name().trim();
@@ -94,7 +95,7 @@ public class FoodService {
 
     @Transactional
     public void deleteFood(Long id) {
-        findFood(id).setStatus("INACTIVE");
+        lockFood(id).setStatus("INACTIVE");
     }
 
 
@@ -113,9 +114,15 @@ public class FoodService {
     }
 
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockStockRows(Collection<Long> ids) {
+        // Check missing/unavailable foods later in the original item order.
+        ids.stream().distinct().sorted().forEach(foodRepository::lockById);
+    }
+
     @Transactional
     public FoodDto reserveStock(long id, int quantity) {
-        Food food = findFood(id);
+        Food food = lockFood(id);
         requireActive(food);
         if (food.getStockQuantity() < quantity) {
             throw BusinessException.conflict("INSUFFICIENT_STOCK", "Món \"" + food.getName() + "\" không đủ tồn kho.");
@@ -126,12 +133,16 @@ public class FoodService {
 
     @Transactional
     public void releaseStock(long id, int quantity) {
-        Food food = findFood(id);
+        Food food = lockFood(id);
         food.setStockQuantity(food.getStockQuantity() + quantity);
     }
 
     private Food findFood(long id) {
         return foodRepository.findById(id).orElseThrow(FoodService::foodNotFound);
+    }
+
+    private Food lockFood(long id) {
+        return foodRepository.lockById(id).orElseThrow(FoodService::foodNotFound);
     }
 
     private void requireCategory(Long categoryId) {

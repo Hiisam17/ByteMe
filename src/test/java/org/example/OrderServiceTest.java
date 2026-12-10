@@ -95,6 +95,7 @@ class OrderServiceTest {
         assertEquals(new BigDecimal("155000.00"), result.totalAmount());
         var sequence = inOrder(carts, foods, orders);
         sequence.verify(carts).getItemsForCheckout(4);
+        sequence.verify(foods).lockStockRows(cart.keySet());
         sequence.verify(foods).reserveStock(5, 1);
         sequence.verify(foods).reserveStock(1, 2);
         sequence.verify(orders).save(any());
@@ -248,6 +249,7 @@ class OrderServiceTest {
         assertNull(cancelled.confirmedBy());
         assertEquals(NOW, cancelled.cancelledAt());
         var sequence = inOrder(foods);
+        sequence.verify(foods).lockStockRows(List.of(7L, 1L, 3L));
         sequence.verify(foods).releaseStock(7, 4);
         sequence.verify(foods).releaseStock(1, 2);
         sequence.verify(foods).releaseStock(3, 1);

@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -52,6 +53,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.example.OrderServiceTest.dineIn;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -107,7 +109,7 @@ class CheckoutBaselineTest {
     @Test
     @EnabledIfSystemProperty(named = "byteme.baseline.checkout", matches = "true")
     void r1TwoCustomersCheckoutLastServing() throws Exception {
-        var currentAttempt = coordinateAfterReservation();
+        var currentAttempt = coordinateBeforeStockLocks();
         try (ExecutorService workers = Executors.newFixedThreadPool(2)) {
             r1Trials(workers, currentAttempt, AN, BINH);
             r1Trials(workers, currentAttempt, BINH, AN);
@@ -126,7 +128,46 @@ class CheckoutBaselineTest {
             boolean matches = race.first().equals("COMMITTED") && race.second().equals("INSUFFICIENT_STOCK")
                     && race.after().equals(expected);
             logRace("R1", trial, firstCustomer, secondCustomer, race, matches);
+            assertTrue(matches, race::toString);
         }
+    }
+
+    @Test void reverseCartWaitsOnLowerFoodIdBeforeLockingHigherId() throws Exception {
+        resetCheckout(1);
+        addCartItem(AN, 1, 1);
+        addCartItem(BINH, 2, 1);
+        addCartItem(BINH, 1, 1);
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var waiting = transactions.execute(tx -> {
+                orders.create(AN, dineIn());
+                var connection = new CompletableFuture<Long>();
+                var result = worker.submit(() -> assertThrows(BusinessException.class,
+                        () -> transactions.executeWithoutResult(other -> {
+                            connection.complete(db.queryForObject("SELECT CONNECTION_ID()", Long.class));
+                            orders.create(BINH, dineIn());
+                        })).code());
+                try {
+                    long id = connection.get(WAIT_SECONDS, TimeUnit.SECONDS);
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+                    while (db.queryForList("SHOW FULL PROCESSLIST").stream().noneMatch(row ->
+                            ((Number) row.get("Id")).longValue() == id
+                                    && String.valueOf(row.get("Info")).contains(" from foods ")
+                                    && String.valueOf(row.get("Info")).contains(" for update"))) {
+                        assertFalse(result.isDone(), "Second checkout bypassed the held stock lock");
+                        assertTrue(System.nanoTime() < deadline, "Food locking read not observed");
+                        Thread.sleep(5);
+                    }
+                } catch (Exception error) {
+                    throw new AssertionError("Could not observe the waiting checkout", error);
+                }
+                // B's first cart line is food 2. It must still be free while B is waiting on food 1.
+                assertEquals(2L, db.queryForObject("SELECT id FROM foods WHERE id = 2 FOR UPDATE NOWAIT", Long.class));
+                return result;
+            });
+            assertEquals("INSUFFICIENT_STOCK", waiting.get(WAIT_SECONDS, TimeUnit.SECONDS));
+        }
+        assertEquals(new Snapshot(List.of(AN), List.of(new OrderLine(AN, 1, 1)), 0, 1,
+                List.of(new CartLine(BINH, 2, 1), new CartLine(BINH, 1, 1))), snapshot());
     }
 
     @Test
@@ -295,6 +336,7 @@ class CheckoutBaselineTest {
         System.out.printf("T02 R7 change=%s cancel=%s adminFirst=%s trial=%d commitOrderMatch=%s expectedStock=%d "
                         + "food=%s orderSnapshots=%s %s%n",
                 change, cancel, adminFirst, trial, matches, expectedStock, food, orderSnapshots, race);
+        assertTrue(matches, race::toString);
     }
 
     private void changeFood(AdminChange change) {
@@ -305,6 +347,19 @@ class CheckoutBaselineTest {
             foods.updateFood(1L, new FoodRequest(1L, "Phở bò tái", ADMIN_DESCRIPTION, ADMIN_PRICE,
                     null, stockQuantity, null));
         }
+    }
+
+    @Test void repeatedStockChangesKeepPendingEditsInTheSameTransaction() {
+        resetCheckout(5);
+        transactions.executeWithoutResult(tx -> {
+            changeFood(AdminChange.ABSOLUTE_STOCK);
+            assertEquals(7, foods.reserveStock(1, 2).stockQuantity());
+            foods.releaseStock(1, 1);
+        });
+        assertEquals(8, stock(1));
+        assertEquals(ADMIN_PRICE, foods.getFoodById(1L).price());
+        assertEquals("FOOD_NOT_FOUND", assertThrows(BusinessException.class,
+                () -> foods.deleteFood(999L)).code());
     }
 
     @Test void r9CheckoutRollsBackAfterOrderWriteAndAfterCartClear() {
@@ -360,6 +415,10 @@ class CheckoutBaselineTest {
                             && race.after().stock2() == 5 - committed;
                     System.out.printf("T02 R11 schedule=%s trial=%d committedSnapshotsMatch=%s stockMatches=%s %s%n",
                             schedule, trial, snapshotsMatch, stockMatches, race);
+                    assertEquals(COMMITTED, race.first(), race::toString);
+                    assertEquals(COMMITTED, race.second(), race::toString);
+                    assertEquals(2, committed);
+                    assertTrue(snapshotsMatch && stockMatches && race.after().cartItems().isEmpty(), race::toString);
                 }
             }
         }
@@ -454,14 +513,13 @@ class CheckoutBaselineTest {
         }
     }
 
-    private ThreadLocal<Attempt> coordinateAfterReservation() {
+    private ThreadLocal<Attempt> coordinateBeforeStockLocks() {
         ThreadLocal<Attempt> currentAttempt = new ThreadLocal<>();
-        // Pause after the real cart and stock reads, before the checkout can flush any changes.
+        // Both carts have been read. Release the contenders before they acquire the shared food row.
         doAnswer(call -> {
-            Object reserved = call.callRealMethod();
-            reachBarrier(Objects.requireNonNull(currentAttempt.get()), "both transactions to reserve");
-            return reserved;
-        }).when(foodTarget()).reserveStock(anyLong(), anyInt());
+            reachBarrier(Objects.requireNonNull(currentAttempt.get()), "both checkouts to request stock");
+            return call.callRealMethod();
+        }).when(foodTarget()).lockStockRows(anyCollection());
         return currentAttempt;
     }
 

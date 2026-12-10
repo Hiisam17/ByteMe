@@ -6,7 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 
-public interface FoodRepository extends JpaRepository<Food, Long> {
+public interface FoodRepository extends JpaRepository<Food, Long>, FoodInventoryRepository {
     @Query("""
             select f from Food f
             where f.status = 'ACTIVE' and (:categoryId is null or f.categoryId = :categoryId)
