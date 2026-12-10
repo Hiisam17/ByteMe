@@ -52,4 +52,14 @@ class ArchitectureTest {
                 .should().dependOnClassesThat().resideInAPackage("..controller..")
                 .check(CLASSES);
     }
+
+    @Test void orderTransitionPolicyIsIndependentOfFrameworkAndTransportLayers() {
+        noClasses().that().haveSimpleName("OrderTransitionPolicy")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "org.springframework..", "jakarta.persistence..", "org.hibernate..",
+                        "org.springframework.web..", "org.springframework.http..", "jakarta.servlet..",
+                        "org.example.dto..", "org.example.repository..")
+                .because("bảng transition phải là policy thuần, không kéo framework, HTTP, DTO hay persistence")
+                .check(CLASSES);
+    }
 }
