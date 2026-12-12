@@ -64,6 +64,13 @@ class OrderServiceTest {
         return new FoodDto(id, 1L, name, null, new BigDecimal(price), null, 10, "ACTIVE");
     }
 
+    private static Cart cart(Map<Long, Integer> entries) {
+        Cart cart = Cart.builder().id(10L).userId(CUSTOMER).build();
+        entries.forEach((foodId, quantity) -> cart.getItems().add(CartItem.builder()
+                .cart(cart).foodId(foodId).quantity(quantity).build()));
+        return cart;
+    }
+
     static void assertCode(String code, org.junit.jupiter.api.function.Executable action) {
         assertEquals(code, assertThrows(BusinessException.class, action).code());
     }
@@ -72,7 +79,8 @@ class OrderServiceTest {
         var cart = new LinkedHashMap<Long, Integer>();
         cart.put(5L, 1);
         cart.put(1L, 2);
-        when(carts.getItemsForCheckout(4)).thenReturn(cart);
+        Cart lockedCart = cart(cart);
+        when(carts.getCartForCheckout(4)).thenReturn(Optional.of(lockedCart));
         when(foods.reserveStock(1, 2)).thenReturn(food(1, "Phở", "65000.00"));
         when(foods.reserveStock(5, 1)).thenReturn(food(5, "Trà", "25000.00"));
         when(orders.save(any())).thenAnswer(call -> {
@@ -94,19 +102,19 @@ class OrderServiceTest {
         assertEquals(new BigDecimal("130000.00"), result.items().get(1).lineTotal());
         assertEquals(new BigDecimal("155000.00"), result.totalAmount());
         var sequence = inOrder(carts, foods, orders);
-        sequence.verify(carts).getItemsForCheckout(4);
+        sequence.verify(carts).getCartForCheckout(4);
         sequence.verify(foods).lockStockRows(cart.keySet());
         sequence.verify(foods).reserveStock(5, 1);
         sequence.verify(foods).reserveStock(1, 2);
         sequence.verify(orders).save(any());
-        sequence.verify(carts).clearCart(4);
+        sequence.verify(carts).clearCheckedOutCart(lockedCart);
     }
 
     @Test void missingCartIsEmptyCartAndDoesNotTouchFoodsOrOrders() {
-        when(carts.getItemsForCheckout(4)).thenReturn(Map.of());
+        when(carts.getCartForCheckout(4)).thenReturn(Optional.empty());
         assertCode("EMPTY_CART", () -> service.create(CUSTOMER, dineIn()));
         verifyNoInteractions(orders, foods);
-        verify(carts, never()).clearCart(anyLong());
+        verify(carts, never()).clearCheckedOutCart(any(Cart.class));
     }
 
     @Test void appliesOrderTypeRulesBeforeCallingCart() {
@@ -125,7 +133,7 @@ class OrderServiceTest {
     }
 
     @Test void deliveryKeepsTrimmedRecipientAndBlankNoteBecomesNull() {
-        when(carts.getItemsForCheckout(4)).thenReturn(Map.of(1L, 1));
+        when(carts.getCartForCheckout(4)).thenReturn(Optional.of(cart(Map.of(1L, 1))));
         when(foods.reserveStock(1, 1)).thenReturn(food(1, "Phở", "65000.00"));
         when(orders.save(any())).thenAnswer(call -> call.getArgument(0));
         var result = service.create(CUSTOMER, new CreateOrderRequest(OrderType.DELIVERY, null, " Khách ",
@@ -138,9 +146,9 @@ class OrderServiceTest {
     }
 
     @Test void emptyCartOrFoodFailureNeverSavesOrClears() {
-        when(carts.getItemsForCheckout(4)).thenReturn(new LinkedHashMap<>());
+        when(carts.getCartForCheckout(4)).thenReturn(Optional.of(cart(new LinkedHashMap<>())));
         assertCode("EMPTY_CART", () -> service.create(CUSTOMER, dineIn()));
-        when(carts.getItemsForCheckout(4)).thenReturn(Map.of(1L, 2));
+        when(carts.getCartForCheckout(4)).thenReturn(Optional.of(cart(Map.of(1L, 2))));
         for (String code : List.of("INSUFFICIENT_STOCK", "FOOD_UNAVAILABLE")) {
             doThrow(BusinessException.conflict(code, code)).when(foods).reserveStock(1, 2);
             assertCode(code, () -> service.create(CUSTOMER, dineIn()));
@@ -148,7 +156,7 @@ class OrderServiceTest {
         doThrow(BusinessException.notFound("FOOD_NOT_FOUND", "missing")).when(foods).reserveStock(1, 2);
         assertCode("FOOD_NOT_FOUND", () -> service.create(CUSTOMER, dineIn()));
         verifyNoInteractions(orders);
-        verify(carts, never()).clearCart(anyLong());
+        verify(carts, never()).clearCheckedOutCart(any(Cart.class));
     }
 
     @Test void customerListIsAlwaysScopedAndEmployeeDefaultsToActiveOrders() {

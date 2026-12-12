@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -94,19 +93,14 @@ public class CartService {
 
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public Map<Long, Integer> getItemsForCheckout(long userId) {
-        Map<Long, Integer> items = new LinkedHashMap<>();
-        findCartForWrite(userId).ifPresent(cart ->
-                cart.getItems().forEach(item -> items.put(item.getFoodId(), item.getQuantity())));
-        return items;
+    public Optional<Cart> getCartForCheckout(long userId) {
+        return findCartForWrite(userId);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void clearCart(long userId) {
-        findCartForWrite(userId).ifPresent(cart -> {
-            cart.getItems().clear();
-            cartRepository.saveChanges(cart);
-        });
+    public void clearCheckedOutCart(Cart cart) {
+        cart.getItems().clear();
+        cartRepository.saveChanges(cart);
     }
 
     // The owner exists before the first cart. Take its lock before establishing the cart read view.

@@ -61,7 +61,7 @@ flowchart TB
         Repositories --> EntityModel
         AuthCore -.->|"PasswordHasher / TokenIssuer"| Platform
         CartCore -->|"getAvailableFood, findByIds"| FoodCore
-        OrderCore -->|"getItemsForCheckout, clearCart"| CartCore
+        OrderCore -->|"getCartForCheckout, clearCheckedOutCart"| CartCore
         OrderCore -->|"reserveStock, releaseStock"| FoodCore
     end
 
@@ -108,10 +108,10 @@ sequenceDiagram
         alt Dữ liệu không hợp lệ
             Order-->>Customer: 400 VALIDATION_ERROR (chưa có truy vấn DB nào)
         else Hợp lệ
-            Order->>Cart: getItemsForCheckout(customerId)
+            Order->>Cart: getCartForCheckout(customerId)
             Cart->>DB: SELECT id FROM users WHERE id = ? FOR UPDATE
             Cart->>DB: SELECT carts WHERE user_id = ?, rồi đọc cart_items
-            Cart-->>Order: foodId → quantity theo thứ tự dòng giỏ (rỗng nếu chưa có giỏ)
+            Cart-->>Order: cùng Cart đã khóa + foodId → quantity theo thứ tự dòng giỏ
             alt Chưa có giỏ hoặc giỏ rỗng
                 Order-->>Customer: 400 EMPTY_CART (rollback)
             else Có món
@@ -128,8 +128,8 @@ sequenceDiagram
                 end
                 Order->>Repo: save(Order PENDING + OrderItem snapshot)
                 Repo->>DB: INSERT orders, order_items
-                Order->>Cart: clearCart(customerId)
-                Cart->>DB: flush: UPDATE foods (stock), DELETE cart_items
+                Order->>Cart: clearCheckedOutCart(Cart đã đọc)
+                Cart->>DB: flush: UPDATE foods (stock), DELETE cart_items; không đọc/khóa User lần nữa
                 Order->>DB: COMMIT
                 Order-->>API: OrderDto (items, totalAmount)
                 API-->>Customer: 201 Created + Location /api/orders/{id}

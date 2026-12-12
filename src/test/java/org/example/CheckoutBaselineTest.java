@@ -17,6 +17,7 @@ import org.example.dto.AddToCartRequest;
 import org.example.dto.FoodDto;
 import org.example.dto.FoodRequest;
 import org.example.dto.UpdateCartItemRequest;
+import org.example.entity.Cart;
 import org.example.repository.CartRepository;
 import org.example.repository.FoodRepository;
 import org.example.service.CartService;
@@ -55,6 +56,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -385,7 +387,7 @@ class CheckoutBaselineTest {
                     assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM cart_items", Integer.class));
                 }
                 throw failure;
-            }).when(target).clearCart(AN);
+            }).when(target).clearCheckedOutCart(any(Cart.class));
 
             assertSame(failure, assertThrows(IllegalStateException.class, () -> orders.create(AN, dineIn())));
             var after = snapshot();

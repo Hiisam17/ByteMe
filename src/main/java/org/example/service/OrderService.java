@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -34,8 +35,12 @@ public class OrderService {
     @Transactional
     public OrderDto create(long customerId, CreateOrderRequest request) {
         CreateOrderRequest input = applyOrderTypeRules(request);
-        Map<Long, Integer> cart = cartService.getItemsForCheckout(customerId);
-        if (cart.isEmpty()) throw BusinessException.invalid("EMPTY_CART", "Giỏ hàng đang rỗng.");
+        Cart cart = cartService.getCartForCheckout(customerId).orElse(null);
+        Map<Long, Integer> items = new LinkedHashMap<>();
+        if (cart != null) {
+            cart.getItems().forEach(item -> items.put(item.getFoodId(), item.getQuantity()));
+        }
+        if (items.isEmpty()) throw BusinessException.invalid("EMPTY_CART", "Giỏ hàng đang rỗng.");
 
         Instant now = now();
         Order order = Order.builder()
@@ -52,8 +57,8 @@ public class OrderService {
                 .updatedAt(now)
                 .build();
         // Reserve stock and snapshot each item.
-        foodService.lockStockRows(cart.keySet());
-        cart.forEach((foodId, quantity) -> {
+        foodService.lockStockRows(items.keySet());
+        items.forEach((foodId, quantity) -> {
             FoodDto food = foodService.reserveStock(foodId, quantity);
             order.getItems().add(OrderItem.builder()
                     .order(order)
@@ -65,7 +70,7 @@ public class OrderService {
         });
         Order saved = orders.save(order);
         // Clear the cart after saving.
-        cartService.clearCart(customerId);
+        cartService.clearCheckedOutCart(cart);
         return OrderDto.fromEntity(saved);
     }
 

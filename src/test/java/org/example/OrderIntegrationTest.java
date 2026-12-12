@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,6 +77,20 @@ class OrderIntegrationTest {
 
     @Test void checkoutPersistsSnapshotsUpdatesStockAndClearsCart() {
         int originalStock = stock(1);
+        AtomicReference<Cart> cartReadUnderOwnerLock = new AtomicReference<>();
+        doAnswer(call -> {
+            @SuppressWarnings("unchecked")
+            var lockedCart = (java.util.Optional<Cart>) call.callRealMethod();
+            Cart cart = lockedCart.orElseThrow();
+            cartReadUnderOwnerLock.set(cart);
+            return lockedCart;
+        }).when(cartTarget()).getCartForCheckout(CUSTOMER);
+        doAnswer(call -> {
+            assertSame(cartReadUnderOwnerLock.get(), call.getArgument(0),
+                    "Checkout must clear the cart instance it read under the User lock");
+            call.callRealMethod();
+            return null;
+        }).when(cartTarget()).clearCheckedOutCart(any(Cart.class));
         var order = service.create(CUSTOMER, dineIn());
         assertEquals(OrderStatus.PENDING, order.status());
         assertEquals("B05", order.tableNumber());
@@ -112,7 +127,7 @@ class OrderIntegrationTest {
         doAnswer(call -> {
             call.callRealMethod();
             throw new IllegalStateException("Synthetic cart failure");
-        }).when(cartTarget()).clearCart(anyLong());
+        }).when(cartTarget()).clearCheckedOutCart(any(Cart.class));
         assertThrows(IllegalStateException.class, () -> service.create(CUSTOMER, dineIn()));
         assertEquals(8, db.queryForObject("SELECT COUNT(*) FROM orders", Integer.class));
         assertEquals(16, db.queryForObject("SELECT COUNT(*) FROM order_items", Integer.class));
