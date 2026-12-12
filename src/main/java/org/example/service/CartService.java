@@ -8,9 +8,11 @@ import org.example.dto.UpdateCartItemRequest;
 import org.example.entity.Cart;
 import org.example.entity.CartItem;
 import org.example.repository.CartRepository;
+import org.example.repository.UserRepository;
 import org.example.common.BusinessException;
 import org.example.dto.FoodDto;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
@@ -24,6 +26,7 @@ public class CartService {
 
     private final CartRepository cartRepository;
     private final FoodService foodService;
+    private final UserRepository users;
 
     @Transactional(readOnly = true)
     public CartDto getCart(long userId) {
@@ -34,7 +37,7 @@ public class CartService {
 
     @Transactional
     public CartDto addToCart(long userId, AddToCartRequest request) {
-        Cart cart = cartRepository.findByUserId(userId)
+        Cart cart = findCartForWrite(userId)
                 .orElseGet(() -> cartRepository.save(Cart.builder().userId(userId).build()));
         FoodDto food = foodService.getAvailableFood(request.foodId());
 
@@ -64,7 +67,7 @@ public class CartService {
 
     @Transactional
     public CartDto updateCartItem(long userId, Long cartItemId, UpdateCartItemRequest request) {
-        Cart cart = cartRepository.findByUserId(userId).orElseThrow(CartService::cartItemNotFound);
+        Cart cart = findCartForWrite(userId).orElseThrow(CartService::cartItemNotFound);
 
         CartItem cartItem = cart.getItems().stream()
                 .filter(item -> item.getId().equals(cartItemId))
@@ -78,7 +81,7 @@ public class CartService {
 
     @Transactional
     public CartDto removeCartItem(long userId, Long cartItemId) {
-        Cart cart = cartRepository.findByUserId(userId).orElseThrow(CartService::cartItemNotFound);
+        Cart cart = findCartForWrite(userId).orElseThrow(CartService::cartItemNotFound);
 
         boolean removed = cart.getItems().removeIf(item -> item.getId().equals(cartItemId));
         if (!removed) {
@@ -90,20 +93,25 @@ public class CartService {
     }
 
 
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.MANDATORY)
     public Map<Long, Integer> getItemsForCheckout(long userId) {
         Map<Long, Integer> items = new LinkedHashMap<>();
-        cartRepository.findByUserId(userId).ifPresent(cart ->
+        findCartForWrite(userId).ifPresent(cart ->
                 cart.getItems().forEach(item -> items.put(item.getFoodId(), item.getQuantity())));
         return items;
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public void clearCart(long userId) {
-        cartRepository.findByUserId(userId).ifPresent(cart -> {
+        findCartForWrite(userId).ifPresent(cart -> {
             cart.getItems().clear();
             cartRepository.saveChanges(cart);
         });
+    }
+
+    // The owner exists before the first cart. Take its lock before establishing the cart read view.
+    private Optional<Cart> findCartForWrite(long userId) {
+        return users.lockCartOwner(userId).flatMap(cartRepository::findByUserId);
     }
 
     private CartDto toCartDto(Cart cart) {

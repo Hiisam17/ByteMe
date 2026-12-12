@@ -52,6 +52,7 @@ public class OrderService {
                 .updatedAt(now)
                 .build();
         // Reserve stock and snapshot each item.
+        foodService.lockStockRows(cart.keySet());
         cart.forEach((foodId, quantity) -> {
             FoodDto food = foodService.reserveStock(foodId, quantity);
             order.getItems().add(OrderItem.builder()
@@ -124,6 +125,7 @@ public class OrderService {
         Instant now = now();
         if (next == OrderStatus.CANCELLED) {
             // Restore reserved stock.
+            foodService.lockStockRows(order.getItems().stream().map(OrderItem::getFoodId).toList());
             order.getItems().forEach(item -> foodService.releaseStock(item.getFoodId(), item.getQuantity()));
             order.setCancelledAt(now);
         }

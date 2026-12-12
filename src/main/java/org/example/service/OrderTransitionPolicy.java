@@ -25,8 +25,7 @@ public final class OrderTransitionPolicy {
             case PROCESSING -> next == OrderStatus.CANCELLED
                     || (type == OrderType.DINE_IN && next == OrderStatus.COMPLETED)
                     || (type == OrderType.DELIVERY && next == OrderStatus.SHIPPING);
-            case SHIPPING -> next == OrderStatus.COMPLETED
-                    || (type == OrderType.DELIVERY && next == OrderStatus.CANCELLED);
+            case SHIPPING -> next == OrderStatus.COMPLETED;
             case COMPLETED, CANCELLED -> false;
         };
     }

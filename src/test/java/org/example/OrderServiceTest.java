@@ -95,6 +95,7 @@ class OrderServiceTest {
         assertEquals(new BigDecimal("155000.00"), result.totalAmount());
         var sequence = inOrder(carts, foods, orders);
         sequence.verify(carts).getItemsForCheckout(4);
+        sequence.verify(foods).lockStockRows(cart.keySet());
         sequence.verify(foods).reserveStock(5, 1);
         sequence.verify(foods).reserveStock(1, 2);
         sequence.verify(orders).save(any());
@@ -207,8 +208,7 @@ class OrderServiceTest {
                             || (current == OrderStatus.CONFIRMED && (next == OrderStatus.PROCESSING || next == OrderStatus.CANCELLED))
                             || (current == OrderStatus.PROCESSING && (next == OrderStatus.CANCELLED
                                 || next == (type == OrderType.DINE_IN ? OrderStatus.COMPLETED : OrderStatus.SHIPPING)))
-                            || (current == OrderStatus.SHIPPING && (next == OrderStatus.COMPLETED
-                                || (type == OrderType.DELIVERY && next == OrderStatus.CANCELLED)));
+                            || (current == OrderStatus.SHIPPING && next == OrderStatus.COMPLETED);
                     if (allowed) {
                         var result = service.updateStatus(EMPLOYEE, 1001, next);
                         assertEquals(next, result.status());
@@ -226,7 +226,7 @@ class OrderServiceTest {
                 }
             }
         }
-        verify(foods, times(7)).releaseStock(1, 2);
+        verify(foods, times(6)).releaseStock(1, 2);
     }
 
     @Test void confirmIsPendingToConfirmedOnly() {
@@ -250,6 +250,7 @@ class OrderServiceTest {
         assertNull(cancelled.confirmedBy());
         assertEquals(NOW, cancelled.cancelledAt());
         var sequence = inOrder(foods);
+        sequence.verify(foods).lockStockRows(List.of(7L, 1L, 3L));
         sequence.verify(foods).releaseStock(7, 4);
         sequence.verify(foods).releaseStock(1, 2);
         sequence.verify(foods).releaseStock(3, 1);

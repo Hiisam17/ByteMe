@@ -122,7 +122,9 @@ Phase 1 không khóa hàng (`SELECT … FOR UPDATE`) và không dùng khóa lạ
 - Hai yêu cầu hủy cùng một đơn chạy đồng thời có thể hoàn kho hai lần.
 - Admin sửa món đồng thời với checkout có thể ghi đè tồn kho.
 
-Các điểm này để dành cho phase 2 và là mục tiêu đo trước/sau cải tiến.
+### Khóa hàng trong Phase 2
+
+Các thao tác ghi giỏ lấy khóa hàng `users` theo ID khách trước khi đọc hoặc tạo giỏ. Checkout tiếp tục khóa từng hàng `foods` theo ID tăng dần trước khi lưu đơn và chi tiết. Admin sửa hoặc ngừng bán lấy khóa cùng hàng món. Hủy đơn khóa `orders` trước khi kiểm quyền và trạng thái, sau đó khóa các món theo cùng thứ tự để hoàn kho. Xác nhận và đổi trạng thái cũng đọc đơn bằng `FOR UPDATE`. Khóa được giữ đến commit hoặc rollback. [Quyết định T04](phase2/IMPLEMENTATION_PLAN.md#3-t04)
 
 ## Khởi tạo và dữ liệu mẫu
 

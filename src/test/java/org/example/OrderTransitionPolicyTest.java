@@ -27,8 +27,8 @@ class OrderTransitionPolicyTest {
     }
 
     @Test
-    void employeeCanCancelDeliveryWhileShippingForM1() {
-        assertEquals(true, OrderTransitionPolicy.allows(
+    void shippingCannotBeCancelled() {
+        assertEquals(false, OrderTransitionPolicy.allows(
                 Role.EMPLOYEE, OrderType.DELIVERY, OrderStatus.SHIPPING, OrderStatus.CANCELLED));
         assertEquals(false, OrderTransitionPolicy.allows(
                 Role.CUSTOMER, OrderType.DELIVERY, OrderStatus.SHIPPING, OrderStatus.CANCELLED));
@@ -43,8 +43,7 @@ class OrderTransitionPolicyTest {
             case PROCESSING -> next == OrderStatus.CANCELLED
                     || (type == OrderType.DINE_IN && next == OrderStatus.COMPLETED)
                     || (type == OrderType.DELIVERY && next == OrderStatus.SHIPPING);
-            case SHIPPING -> next == OrderStatus.COMPLETED
-                    || (type == OrderType.DELIVERY && next == OrderStatus.CANCELLED);
+            case SHIPPING -> next == OrderStatus.COMPLETED;
             case COMPLETED, CANCELLED -> false;
         };
     }

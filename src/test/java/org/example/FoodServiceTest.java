@@ -41,7 +41,7 @@ class FoodServiceTest {
 
     @Test void updateWithoutStockOrStatusKeepsCurrentValues() {
         var food = food(7, 25, "INACTIVE");
-        when(foods.findById(7L)).thenReturn(Optional.of(food));
+        when(foods.lockById(7L)).thenReturn(Optional.of(food));
         when(categories.existsById(1L)).thenReturn(true);
 
         var result = service.updateFood(7L, request("Phở bò"));
@@ -54,7 +54,7 @@ class FoodServiceTest {
 
     @Test void updateChecksFoodCategoryAndNameOfOtherFoods() {
         assertError(BusinessException.Type.NOT_FOUND, "FOOD_NOT_FOUND", () -> service.updateFood(7L, request("Phở")));
-        when(foods.findById(7L)).thenReturn(Optional.of(food(7, 25, "ACTIVE")));
+        when(foods.lockById(7L)).thenReturn(Optional.of(food(7, 25, "ACTIVE")));
         assertError(BusinessException.Type.NOT_FOUND, "CATEGORY_NOT_FOUND", () -> service.updateFood(7L, request(2L, "Phở")));
         when(categories.existsById(1L)).thenReturn(true);
         when(foods.existsByNameAndIdNot("Phở Gà", 7L)).thenReturn(true);
@@ -64,7 +64,7 @@ class FoodServiceTest {
 
     @Test void deleteOnlyStopsSelling() {
         var food = food(7, 25, "ACTIVE");
-        when(foods.findById(7L)).thenReturn(Optional.of(food));
+        when(foods.lockById(7L)).thenReturn(Optional.of(food));
         service.deleteFood(7L);
         assertEquals("INACTIVE", food.getStatus());
         verify(foods, never()).delete(any());
@@ -116,9 +116,17 @@ class FoodServiceTest {
         assertEquals("INACTIVE", result.get(2L).status());
     }
 
+    @Test void locksDistinctFoodIdsInAscendingOrder() {
+        service.lockStockRows(List.of(7L, 2L, 7L));
+        var sequence = inOrder(foods);
+        sequence.verify(foods).lockById(2L);
+        sequence.verify(foods).lockById(7L);
+        verifyNoMoreInteractions(foods);
+    }
+
     @Test void reserveStockChecksAndDecrements() {
         var food = food(1, 5, "ACTIVE");
-        when(foods.findById(1L)).thenReturn(Optional.of(food));
+        when(foods.lockById(1L)).thenReturn(Optional.of(food));
         var snapshot = service.reserveStock(1, 5);
         assertEquals(0, food.getStockQuantity());
         assertEquals("Phở", snapshot.name());
@@ -126,14 +134,14 @@ class FoodServiceTest {
         assertError(BusinessException.Type.CONFLICT, "INSUFFICIENT_STOCK", () -> service.reserveStock(1, 1));
         assertEquals(0, food.getStockQuantity());
 
-        when(foods.findById(2L)).thenReturn(Optional.of(food(2, 5, "INACTIVE")));
+        when(foods.lockById(2L)).thenReturn(Optional.of(food(2, 5, "INACTIVE")));
         assertError(BusinessException.Type.CONFLICT, "FOOD_UNAVAILABLE", () -> service.reserveStock(2, 1));
         assertError(BusinessException.Type.NOT_FOUND, "FOOD_NOT_FOUND", () -> service.reserveStock(3, 1));
     }
 
     @Test void checkoutErrorsNameTheFood() {
-        when(foods.findById(1L)).thenReturn(Optional.of(food(1, 0, "ACTIVE")));
-        when(foods.findById(2L)).thenReturn(Optional.of(food(2, 5, "INACTIVE")));
+        when(foods.lockById(1L)).thenReturn(Optional.of(food(1, 0, "ACTIVE")));
+        when(foods.lockById(2L)).thenReturn(Optional.of(food(2, 5, "INACTIVE")));
         assertEquals("Món \"Phở\" không đủ tồn kho.",
                 assertThrows(BusinessException.class, () -> service.reserveStock(1, 1)).getMessage());
         assertEquals("Món \"Phở\" đã ngừng bán.",
@@ -142,7 +150,7 @@ class FoodServiceTest {
 
     @Test void releaseStockRestoresEvenForInactiveFood() {
         var food = food(2, 1, "INACTIVE");
-        when(foods.findById(2L)).thenReturn(Optional.of(food));
+        when(foods.lockById(2L)).thenReturn(Optional.of(food));
         service.releaseStock(2, 3);
         assertEquals(4, food.getStockQuantity());
         assertError(BusinessException.Type.NOT_FOUND, "FOOD_NOT_FOUND", () -> service.releaseStock(3, 1));
