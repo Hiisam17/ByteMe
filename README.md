@@ -197,7 +197,7 @@ Client không gửi danh sách món hay đơn giá; hệ thống tự đọc t�
   ```
 
 - **Đo tải & Báo cáo bảo mật:**
-  - Kịch bản k6 trên Kaggle CPU: [kaggle/results/phase1-baseline/README.md](kaggle/results/phase1-baseline/README.md).
+  - Kịch bản k6 và baseline T03 trên Kaggle CPU. [Hướng dẫn chạy](kaggle/script/README.md), [Kết quả T03 và ngưỡng tải](docs/phase2/BASELINE_AND_EVALUATION.md#5-kết-quả-đã-có-và-bảng-so-sánh-ghép-cặp), [Báo cáo Phase 1 lịch sử](kaggle/results/phase1-baseline/README.md).
   - Đánh giá OWASP ZAP & kiểm tra phân quyền BOLA: [docs/security-report.md](docs/security-report.md).
 
 ---
@@ -209,4 +209,5 @@ Client không gửi danh sách món hay đơn giá; hệ thống tự đọc t�
 | **Kiến trúc hệ thống** | [docs/architecture-single-restaurant.md](docs/architecture-single-restaurant.md) | Phân tầng theo nhiệm vụ, sequence diagrams tạo đơn & hủy đơn, quy tắc transaction |
 | **Thiết kế CSDL** | [docs/database-design.md](docs/database-design.md) | Schema 7 bảng MySQL, khóa ngoại, chỉ mục, snapshot giá và múi giờ UTC |
 | **Đặc tả Use Cases** | [docs/Project KTPM.md](<docs/Project KTPM.md>) | Đặc tả chi tiết 18 use cases (UC01–UC18), actors, điều kiện tiên quyết và mã lỗi |
+| **Kế hoạch Phase 2** | [docs/phase2/IMPLEMENTATION_PLAN.md](docs/phase2/IMPLEMENTATION_PLAN.md) | Phân công, tiêu chí nghiệm thu và bàn giao baseline T01/T03 |
 | **Báo cáo Bảo mật** | [docs/security-report.md](docs/security-report.md) | Kết quả quét lỗ hổng OWASP ZAP và kiểm thử phân quyền BOLA |

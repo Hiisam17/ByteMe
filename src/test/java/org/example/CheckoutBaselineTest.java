@@ -56,6 +56,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -82,6 +83,8 @@ class CheckoutBaselineTest {
         properties.add("spring.datasource.url", MYSQL::getJdbcUrl);
         properties.add("spring.datasource.username", MYSQL::getUsername);
         properties.add("spring.datasource.password", MYSQL::getPassword);
+        properties.add("spring.datasource.hikari.connection-init-sql",
+                () -> "SET time_zone = '+00:00', innodb_lock_wait_timeout = 2");
         TestAuthKeys.register(properties);
     }
 
@@ -620,6 +623,101 @@ class CheckoutBaselineTest {
             this.firstFinished = firstFinished;
             this.waitForFirst = waitForFirst;
         }
+    }
+
+    private enum OrderAction { CUSTOMER_CANCEL, EMPLOYEE_CANCEL, CONFIRM }
+
+    private void applyOrderAction(OrderAction action, long id) {
+        switch (action) {
+            case CUSTOMER_CANCEL -> orders.cancel(AN, id);
+            case EMPLOYEE_CANCEL -> orders.updateStatus(2L, id, org.example.entity.OrderStatus.CANCELLED);
+            case CONFIRM -> orders.confirm(2L, id);
+        }
+    }
+
+    @Test void r4AndR5OrderWritersRecheckStatusAfterWaiting() throws Exception {
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            for (var first : OrderAction.values()) {
+                for (var second : OrderAction.values()) {
+                    if (first == second && first != OrderAction.CUSTOMER_CANCEL) continue;
+                    for (int trial = 0; trial < TRIALS; trial++) {
+                        resetCheckout(5);
+                        addCartItem(AN, 1, 1);
+                        long id = orders.create(AN, dineIn()).id();
+                        db.update("UPDATE foods SET status = 'INACTIVE' WHERE id = 1");
+                        var connection = new CompletableFuture<Long>();
+                        var waiting = transactions.execute(tx -> {
+                            applyOrderAction(first, id);
+                            var result = worker.submit(() -> {
+                                try {
+                                    transactions.executeWithoutResult(other -> {
+                                        connection.complete(db.queryForObject("SELECT CONNECTION_ID()", Long.class));
+                                        applyOrderAction(second, id);
+                                    });
+                                    return COMMITTED;
+                                } catch (BusinessException error) {
+                                    return error.code();
+                                }
+                            });
+                            try {
+                                long thread = connection.get(WAIT_SECONDS, TimeUnit.SECONDS);
+                                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+                                while (db.queryForList("SHOW FULL PROCESSLIST").stream().noneMatch(row ->
+                                        ((Number) row.get("Id")).longValue() == thread
+                                                && String.valueOf(row.get("Info")).contains(" from orders ")
+                                                && String.valueOf(row.get("Info")).contains(" for update"))) {
+                                    assertFalse(result.isDone());
+                                    assertTrue(System.nanoTime() < deadline, "Order locking read not observed");
+                                    Thread.sleep(5);
+                                }
+                            } catch (Exception error) {
+                                throw new AssertionError(error);
+                            }
+                            return result;
+                        });
+                        boolean confirmed = first == OrderAction.CONFIRM;
+                        boolean cancelled = !confirmed || second == OrderAction.EMPLOYEE_CANCEL;
+                        assertEquals(confirmed && cancelled ? COMMITTED : "INVALID_ORDER_TRANSITION",
+                                waiting.get(WAIT_SECONDS, TimeUnit.SECONDS));
+                        var order = orders.get(AN, Role.CUSTOMER, id);
+                        assertEquals(cancelled ? "CANCELLED" : "CONFIRMED", order.status().name());
+                        assertEquals(confirmed ? 2L : null, order.confirmedBy());
+                        assertEquals(confirmed, order.confirmedAt() != null);
+                        assertEquals(cancelled, order.cancelledAt() != null);
+                        assertEquals(cancelled ? 5 : 4, stock(1));
+                    }
+                    System.out.printf("T09 %s then %s passed %d trials%n", first, second, TRIALS);
+                }
+            }
+        }
+    }
+
+    @Test void r10OrderLockTimeoutReturnsConflictAndRollsBack() throws Exception {
+        resetCheckout(5);
+        addCartItem(AN, 1, 1);
+        long id = orders.create(AN, dineIn()).id();
+        var before = snapshot();
+        var token = tokens.issue(new AuthenticatedUser(Long.toString(AN), Role.CUSTOMER));
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            transactions.executeWithoutResult(holder -> {
+                db.queryForObject("SELECT id FROM orders WHERE id = ? FOR UPDATE", Long.class, id);
+                var response = worker.submit(() -> http.perform(delete("/api/orders/{id}", id)
+                        .header("Authorization", "Bearer " + token.value()))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.code").value("CONCURRENT_UPDATE")));
+                try {
+                    response.get(WAIT_SECONDS, TimeUnit.SECONDS);
+                } catch (Exception error) {
+                    throw new AssertionError(error);
+                }
+            });
+        }
+        assertEquals(before, snapshot());
+        var pending = orders.get(AN, Role.CUSTOMER, id);
+        assertEquals("PENDING", pending.status().name());
+        assertNull(pending.cancelledAt());
+        orders.cancel(AN, id);
+        assertEquals(5, stock(1));
     }
 
     private enum CartChange { ADD, UPDATE, REMOVE }

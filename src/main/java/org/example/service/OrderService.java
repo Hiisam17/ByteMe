@@ -96,10 +96,11 @@ public class OrderService {
 
     @Transactional
     public OrderDto cancel(long customerId, long orderId) {
-        Order order = orders.findById(orderId).orElseThrow(OrderService::orderNotFound);
+        Order order = orders.findByIdForUpdate(orderId).orElseThrow(OrderService::orderNotFound);
         requireOwner(order, customerId);
-        // Customers can cancel pending orders only.
-        if (order.getStatus() != OrderStatus.PENDING) throw invalidTransition();
+        if (!OrderTransitionPolicy.allows(Role.CUSTOMER, order.getOrderType(), order.getStatus(), OrderStatus.CANCELLED)) {
+            throw invalidTransition();
+        }
         return OrderDto.fromEntity(moveTo(order, OrderStatus.CANCELLED, customerId));
     }
 
@@ -110,24 +111,14 @@ public class OrderService {
 
     @Transactional
     public OrderDto updateStatus(long employeeId, long orderId, OrderStatus next) {
-        if (next == OrderStatus.PENDING)
+        if (next == OrderStatus.PENDING) {
             throw BusinessException.invalid("VALIDATION_ERROR", "Không thể chuyển đơn về PENDING.");
-        Order order = orders.findById(orderId).orElseThrow(OrderService::orderNotFound);
-        if (!canMove(order, next)) throw invalidTransition();
+        }
+        Order order = orders.findByIdForUpdate(orderId).orElseThrow(OrderService::orderNotFound);
+        if (!OrderTransitionPolicy.allows(Role.EMPLOYEE, order.getOrderType(), order.getStatus(), next)) {
+            throw invalidTransition();
+        }
         return OrderDto.fromEntity(moveTo(order, next, employeeId));
-    }
-
-    // Allowed transitions depend on order type.
-    private static boolean canMove(Order order, OrderStatus next) {
-        return switch (order.getStatus()) {
-            case PENDING -> next == OrderStatus.CONFIRMED || next == OrderStatus.CANCELLED;
-            case CONFIRMED -> next == OrderStatus.PROCESSING || next == OrderStatus.CANCELLED;
-            case PROCESSING -> next == OrderStatus.CANCELLED
-                    || (order.getOrderType() == OrderType.DINE_IN && next == OrderStatus.COMPLETED)
-                    || (order.getOrderType() == OrderType.DELIVERY && next == OrderStatus.SHIPPING);
-            case SHIPPING -> next == OrderStatus.COMPLETED;
-            case COMPLETED, CANCELLED -> false;
-        };
     }
 
     private Order moveTo(Order order, OrderStatus next, long actorId) {
