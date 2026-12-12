@@ -1,5 +1,7 @@
 # Kế hoạch triển khai ByteMe — Phase 2
 
+**12/12/2026 · [Bàn giao T09 cho C chạy T10 và checklist review của A](#ban-giao-t09)**. Bản tích hợp đạt 115/115 test MySQL. Đang chờ A review và C đo hiệu năng.
+
 ## 1. Phân công và hợp đồng
 
 Ba vai trò có thể chia cho ba thành viên. **A** phụ trách Order và ArchUnit. **B** phụ trách Cart/Inventory và MySQL. **C** phụ trách công cụ đo và tổng hợp. Reviewer đổi chéo A/B cho các thay đổi khóa, vì một bên cập nhật quy ước có thể ảnh hưởng giao dịch của bên kia.
@@ -69,9 +71,34 @@ Khi trace, ghi phiên bản MySQL, isolation, connection ID, sự kiện trướ
 | Hạng mục | Bằng chứng | Công việc được mở |
 | --- | --- | --- |
 | T01 · Đạt | Commit `510f641`, SHA-256 của nguồn và ba tệp Kaggle, môi trường và kết quả 90/90 test. Đợt review đã đối chiếu lại archive và dựng lại JAR khớp checksum. [Manifest T01](T01_BASELINE_MANIFEST.json), [Cách dựng lại](../../kaggle/script/README.md#khôi-phục-bộ-tệp-t01-từ-repo). | A/B có thể bắt đầu T02 trên commit đã chốt. |
-| T03 · Đạt | Kaggle v1 có A và hai profile B2. Kaggle v2 có A-steps. Smoke, input SHA-256, timestamp, cấu hình và chỉ số đã được đối chiếu với CSV thô. [Baseline A/B2](../../kaggle/results/phase2-baseline/baseline.json), [A-steps](../../kaggle/results/phase2-baseline/capacity-steps.json), [Cách tải raw](../../kaggle/script/README.md#kết-quả-cần-lưu). | C có thể chuẩn bị T10. Lượt đối chứng chờ T09 và commit ứng viên. |
+| T03 · Đạt | Kaggle v1 có A và hai profile B2. Kaggle v2 có A-steps. Smoke, input SHA-256, timestamp, cấu hình và chỉ số đã được đối chiếu với CSV thô. [Baseline A/B2](../../kaggle/results/phase2-baseline/baseline.json), [A-steps](../../kaggle/results/phase2-baseline/capacity-steps.json), [Cách tải raw](../../kaggle/script/README.md#kết-quả-cần-lưu). | C có thể chạy T10 với [ứng viên T09](#ban-giao-t09). |
 
 T03 đạt tiêu chí về thu thập và kiểm chứng dữ liệu. Các ngưỡng trượt của A/A-steps và sai lệch tồn trong B2-shared là số liệu trước cải tiến dành cho đối chứng. T02 tiếp tục kiểm bất biến theo từng lịch giao dịch R1–R12. B1 thuộc nhánh tối ưu đọc tùy chọn của T11.
+
+<a id="ban-giao-t09"></a>
+
+### 4.1. C chạy T10 trên bản tích hợp T09
+
+| Bản đo | Commit cố định | Nguồn |
+| --- | --- | --- |
+| Baseline T01 | `510f6415b6af535ceec77213f0b0c7d5082123f7` | [Manifest và checksum](T01_BASELINE_MANIFEST.json) |
+| Ứng viên T09 | `6917218cacef0d61fc4f3e1bf6ea25039a82f62a` | `phase2-cart-inventory`, đã tích hợp `adaaff0` của A vào `0b18a8e` của B |
+
+1. Dựng JAR từ đúng SHA ứng viên trong bảng. Giữ schema và seed T01, ghi SHA-256 của cả ba tệp. Trong [notebook Kaggle](../../kaggle/script/byteme_kaggle_benchmark.ipynb), đặt `RUN_MODE = "candidate"`, thay `APPLICATION_COMMIT`, dataset và `EXPECTED_HASHES` tương ứng theo [hướng dẫn T10](../../kaggle/script/README.md#chạy-đối-chứng-t10-khi-có-ứng-viên).
+2. Đo lại baseline và ứng viên trong cùng phiên Kaggle CPU cho A, B2-isolated, B2-shared và A-steps. Giữ cùng fixture, k6, VU, warm-up và sampling. Luân phiên thứ tự chạy. Nếu đổi máy, chạy lại cả cặp. Chỉ chạy B1 khi đánh giá tối ưu đọc T11.
+3. Lưu riêng manifest, CSV thô và summary từng lượt. Điền [báo cáo trước/sau](BASELINE_AND_EVALUATION.md) với số cặp hợp lệ, lượt bị loại và lý do, độ dao động, p95/p99, successful RPS, failure rate, VU cao nhất đạt ở A-steps và số liệu tài nguyên nếu có. Đối chiếu tồn thực tế với đơn thành công ở B2-shared và giải thích chi phí chờ khóa.
+
+Nếu review dẫn đến sửa code, A/B báo SHA mới cho C và ghi riêng kết quả từng SHA.
+
+### 4.2. A review bản tích hợp T09
+
+Đối chiếu [kết quả MySQL và lệnh chạy lại](BASELINE_AND_EVALUATION.md#t09--tích-hợp-vòng-đời-đơn-giỏ-và-kho) với [quyết định T04](#3-t04). Ghi nhận xét ngay dưới từng mục và đánh dấu khi đã xác nhận.
+
+- [ ] **Giỏ và checkout (R1–R3, R6, R7, R11, R12).** Kiểm tra khóa User trước lần đọc giỏ đầu tiên, khóa Food theo ID tăng dần trước khi trừ tồn và giữ đúng thứ tự dòng đơn. Phân biệt các phép đo baseline R6/R12 cố ý đọc trước khóa với 270 lượt R2/R6/R12 theo T04.
+- [ ] **Vòng đời đơn (R4, R5, R8).** Xác nhận cancel, confirm và PUT status khóa Order trước khi kiểm trạng thái. Khi hủy, khóa Food theo ID tăng dần, hoàn đúng một lần kể cả món ngừng bán. Kiểm tra quyền, metadata và mã lỗi khi hai yêu cầu tranh chấp.
+- [ ] **Rollback và timeout (R9, R10).** Kiểm tra ranh giới transaction của checkout và hủy đơn. Đối chiếu lỗi MySQL 1205 với HTTP 409 `CONCURRENT_UPDATE`, trạng thái đơn, giỏ và kho sau rollback và lần thử lại sau khi nhả khóa.
+- [ ] **Policy và M1.** Xác nhận bản T10 giữ `SHIPPING → COMPLETED` là chuyển tiếp duy nhất từ SHIPPING. Giữ thử nghiệm EMPLOYEE hủy DELIVERY đang giao ở nhánh đánh giá riêng. Bổ sung diff trước/sau, thời gian sửa luật còn thiếu, số mock và phạm vi test vào [báo cáo M1](BASELINE_AND_EVALUATION.md).
+- [ ] **Ký duyệt cùng B.** Đối chiếu [sơ đồ checkout và hủy](../architecture-single-restaurant.md) và [thiết kế DB](../database-design.md) với code. Ghi tên, ngày, SHA được duyệt và kết luận về thứ tự khóa, timeout và tranh chấp tại đây.
 
 ## 5. Thứ tự bàn giao
 
