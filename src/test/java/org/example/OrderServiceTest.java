@@ -160,13 +160,16 @@ class OrderServiceTest {
     }
 
     @Test void customerListIsAlwaysScopedAndEmployeeDefaultsToActiveOrders() {
-        when(orders.findPage(any(), any(), any(), anyInt(), anyInt())).thenReturn(List.of(order(OrderType.DINE_IN, OrderStatus.PENDING)));
+        var order = order(OrderType.DINE_IN, OrderStatus.PENDING);
+        when(orders.findPage(any(), any(), any(), anyInt(), anyInt())).thenReturn(List.of(order));
+        when(orders.findItemsForOrders(List.of(order.getId()))).thenReturn(order.getItems());
         when(orders.countMatching(any(), any(), any())).thenReturn(7L);
         var page = service.list(CUSTOMER, Role.CUSTOMER, null, null, 0, 20);
         assertEquals(7L, page.totalElements());
         assertEquals(1, page.content().size());
         assertEquals(new BigDecimal("130000.00"), page.content().getFirst().totalAmount());
         verify(orders).findPage(4L, List.of(OrderStatus.values()), null, 0, 20);
+        verify(orders).findItemsForOrders(List.of(order.getId()));
         verify(orders).countMatching(4L, List.of(OrderStatus.values()), null);
 
         var active = List.of(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PROCESSING, OrderStatus.SHIPPING);

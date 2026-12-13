@@ -5,6 +5,7 @@ import org.example.common.BusinessException;
 import org.example.dto.FoodDto;
 import org.example.dto.CreateOrderRequest;
 import org.example.dto.OrderDto;
+import org.example.dto.OrderItemDto;
 import org.example.dto.OrderPage;
 import org.example.entity.*;
 import org.example.repository.OrderRepository;
@@ -18,6 +19,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -87,8 +89,17 @@ public class OrderService {
         // Customers only see their own orders.
         Long ownerId = role == Role.CUSTOMER ? userId : null;
 
-        List<OrderDto> content = orders.findPage(ownerId, statuses, type, page, size).stream()
-                .map(OrderDto::fromEntity).toList();
+        List<Order> pageOrders = orders.findPage(ownerId, statuses, type, page, size);
+        List<OrderDto> content = List.of();
+        if (!pageOrders.isEmpty()) {
+            List<Long> orderIds = pageOrders.stream().map(Order::getId).toList();
+            Map<Long, List<OrderItemDto>> itemsByOrder = orders.findItemsForOrders(orderIds).stream()
+                    .collect(Collectors.groupingBy(item -> item.getOrder().getId(),
+                            Collectors.mapping(OrderItemDto::fromEntity, Collectors.toUnmodifiableList())));
+            content = pageOrders.stream()
+                    .map(order -> OrderDto.fromEntity(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
+                    .toList();
+        }
         return new OrderPage(content, page, size, orders.countMatching(ownerId, statuses, type));
     }
 

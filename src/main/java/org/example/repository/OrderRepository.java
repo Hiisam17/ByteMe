@@ -3,6 +3,7 @@ package org.example.repository;
 import org.example.entity.OrderStatus;
 import org.example.entity.OrderType;
 import org.example.entity.Order;
+import org.example.entity.OrderItem;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,6 +33,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     @Query("select count(o) " + FILTER)
     long countMatching(Long userId, Collection<OrderStatus> statuses, OrderType type);
+
+    @Query("select i from OrderItem i where i.order.id in :orderIds order by i.id")
+    List<OrderItem> findItemsForOrders(Collection<Long> orderIds);
 
     default List<Order> findPage(Long userId, Collection<OrderStatus> statuses, OrderType type, int page, int size) {
         return search(userId, statuses, type, PageRequest.of(page, size));
