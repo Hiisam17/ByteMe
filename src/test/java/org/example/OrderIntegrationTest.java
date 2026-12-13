@@ -1,5 +1,6 @@
 package org.example;
 
+import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -11,6 +12,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,6 +63,7 @@ class OrderIntegrationTest {
 
     @Autowired JdbcTemplate db;
     @Autowired OrderService service;
+    @Autowired EntityManagerFactory entityManagerFactory;
     @Autowired TransactionTemplate transactions;
     @MockitoSpyBean CartService carts;
 
@@ -179,6 +182,36 @@ class OrderIntegrationTest {
         assertNotNull(service.updateStatus(EMPLOYEE, 1008, OrderStatus.COMPLETED).completedAt());
         assertEquals("COMPLETED", db.queryForObject("SELECT status FROM orders WHERE id = 1008", String.class));
         assertEquals(2L, db.queryForObject("SELECT confirmed_by FROM orders WHERE id = 1008", Long.class));
+    }
+
+    @Test void listingOrdersBatchesItemQueriesAndPreservesSnapshots() {
+        // Make line ID order differ from food ID order and change the current menu price.
+        db.update("UPDATE order_items SET id = 17 WHERE id = 15");
+        db.update("UPDATE foods SET price = price + 1000 WHERE id = 9");
+        var expected = List.of(1008L, 1001L, 1002L, 1003L, 1004L).stream()
+                .map(id -> service.get(EMPLOYEE, Role.EMPLOYEE, id))
+                .toList();
+
+        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        boolean statisticsWereEnabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        try {
+            long statementsBefore = statistics.getPrepareStatementCount();
+            var page = service.list(EMPLOYEE, Role.EMPLOYEE, null, null, 0, 20);
+            long pageStatements = statistics.getPrepareStatementCount() - statementsBefore;
+            assertTrue(pageStatements <= 3, () -> "Expected at most 3 statements, got " + pageStatements);
+            assertEquals(expected, page.content());
+            assertEquals(5, page.totalElements());
+
+            statementsBefore = statistics.getPrepareStatementCount();
+            var emptyPage = service.list(EMPLOYEE, Role.EMPLOYEE, null, null, 1, 20);
+            long emptyPageStatements = statistics.getPrepareStatementCount() - statementsBefore;
+            assertTrue(emptyPageStatements <= 2, () -> "Expected at most 2 statements, got " + emptyPageStatements);
+            assertTrue(emptyPage.content().isEmpty());
+            assertEquals(page.totalElements(), emptyPage.totalElements());
+        } finally {
+            statistics.setStatisticsEnabled(statisticsWereEnabled);
+        }
     }
 
     @Test void employeeCancellationKeepsConfirmationAndRollsBackIfSavingFails() {
