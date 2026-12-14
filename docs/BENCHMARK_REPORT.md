@@ -87,13 +87,13 @@ Hai bản chạy lần lượt trên cùng máy, mỗi bản dùng một MySQL 8
 | p95 của lượt đặt thành công | 199,75 ms | **324,28 ms** |
 | Lượt chờ khóa hàng | 21.129 | 10.454 |
 
-p95 của lượt đặt thành công tăng khoảng **62%**. Thông lượng HTTP thành công chung giảm từ **110,23 xuống 85,33 yêu cầu/giây**. B2 gửi thêm yêu cầu dọn giỏ khi đặt thất bại, nên tỷ lệ yêu cầu giữa các API thay đổi theo kết quả checkout. T10 trên Kaggle sẽ kiểm lại mức đánh đổi dưới tải.
+p95 của lượt đặt thành công tăng khoảng **62%**. Thông lượng HTTP thành công chung giảm từ **110,23 xuống 85,33 yêu cầu/giây**. B2 gửi thêm yêu cầu dọn giỏ khi đặt thất bại, nên tỷ lệ yêu cầu giữa các API thay đổi theo kết quả checkout. [Đối chứng T10 trên Kaggle](#5-đối-chứng-t10-trên-kaggle-cpu)
 
-### Các mục còn chờ nghiệm thu
+### Vòng đời đơn và tải chung
 
 **State dạng bảng đã có trong mã.** `OrderTransitionPolicy` đã được gọi trong luồng hủy và chuyển trạng thái. Ma trận quy tắc và ArchUnit đều đạt. Ca M1 còn chờ số đo về phạm vi và thời gian sửa quy tắc. [Policy](../src/main/java/org/example/service/OrderTransitionPolicy.java#L12) · [Ma trận kiểm thử](../src/test/java/org/example/OrderTransitionPolicyTest.java#L12)
 
-**Tải chung.** Luồng đăng nhập giữ cùng đường xử lý đã đo ở Phase 1. A/A-steps của T10 còn chờ đối chứng để kết luận về độ trễ, thông lượng và mức tải đạt. [Quy trình đo T10](../kaggle/script/README.md#chạy-đối-chứng-t10-khi-có-ứng-viên) · [Tiêu chí nghiệm thu](phase2/BASELINE_AND_EVALUATION.md#8-ma-trận-cải-tiến-và-tiêu-chí-thành-công)
+**Tải chung.** Mục 5 ghi cặp A và A-steps trên Kaggle giữa Phase 1 và `19a6291`. [Kết quả T10](#5-đối-chứng-t10-trên-kaggle-cpu)
 
 Log Maven, phép đếm SQL B1 và số đo B2 cục bộ nằm trong `target/phase2-current-3361c98/` trên máy đo.
 
@@ -113,3 +113,24 @@ Log Maven, phép đếm SQL B1 và số đo B2 cục bộ nằm trong `target/ph
 **Đạt cả hai tiêu chí B1.** Mọi trang có dữ liệu trong phép kiểm dùng **3 `SELECT`**, trang rỗng dùng 2. p95 của trang thực trả 100 đơn giảm **91,94%**, vượt mục tiêu 20%. Với bộ 1.000 đơn, p99 trang 100 giảm từ **326,64 xuống 24,48 ms**. Thông lượng chung của bài này tăng từ **223,95 lên 434,95 yêu cầu thành công/giây** và cả hai bản có 0 lỗi HTTP.
 
 Phép đếm SQL dùng MySQL Performance Schema trên yêu cầu riêng lẻ. Cả 18 phản hồi đối chiếu đều khớp về nội dung, thứ tự, bộ lọc, phân trang và phạm vi đơn của khách. Maven đạt 116/116 bài, gồm bài kiểm số truy vấn trang có dữ liệu và trang rỗng. Số liệu và thông tin bản chạy nằm trong `target/b1-batch-fetch/paired/` trên máy đo. [Kiểm thử SQL và nội dung trang](../src/test/java/org/example/OrderIntegrationTest.java#L187)
+
+## 5. Đối chứng T10 trên Kaggle CPU
+
+Ngày 13/12/2026, đo Phase 1 `510f641` và Phase 2 `19a6291` trong **cùng một phiên Kaggle CPU**, Intel Xeon 2,20 GHz với 4 vCPU. Đủ **một cặp hợp lệ cho mỗi kịch bản**. Hai bản dùng cùng schema, seed, k6 và lịch tải. Số liệu loại yêu cầu đăng nhập ở bước chuẩn bị. [Notebook T10, phiên bản 1](https://www.kaggle.com/code/khanhtoanle/byteme-t10-19a6291-paired)
+
+| Kịch bản | p95 trước → sau | p99 trước → sau | Yêu cầu thành công/giây | Lỗi HTTP |
+| --- | ---: | ---: | ---: | ---: |
+| **A** | 7,93 → 7,96 giây | 10,59 → 9,50 giây | 110,50 → 110,76 | 0% → 0% |
+| **B2-isolated** | 38,10 → 40,13 ms | 47,66 → 51,81 ms | 331,20 → 328,86 | 0% → 0% |
+| **B2-shared** | 147,17 → 148,40 ms | 214,49 → 172,98 ms | 185,44 → 152,10 | 22,19% → 0% |
+
+**A-steps.** Cả hai bản đạt ở **5 và 10 người dùng ảo**, trượt từ bậc **20** trở lên. Ở bậc 20, p95 là **583,34 → 581,18 ms**, vượt ngưỡng 500 ms. Tất cả các bậc đều có 0% lỗi HTTP.
+
+| Kịch bản | Sai lệch tồn | HTTP `409` | Đơn đặt thành công/giây | p95 đặt đơn thành công |
+| --- | ---: | ---: | ---: | ---: |
+| **B2-isolated** | 0 → 0 suất | 0 → 0 | 110,40 → 109,62 | 40,98 → 42,75 ms |
+| **B2-shared** | **Thiếu 458 → 0 suất** | **6.458 → 0** | **31,89 → 50,70** | 84,70 → 164,19 ms |
+
+**Kết luận để trình bày.** Phase 2 giữ đúng tồn khi nhiều khách cùng đặt một món và xử lý thêm **59% đơn thành công mỗi giây**. Đổi lại, p95 của lượt đặt thành công tăng khoảng **94%**. Thông lượng HTTP chung ở B2-shared giảm **18%**, vượt mốc rà soát 10%. Phase 1 có thêm 5.801 yêu cầu dọn giỏ sau khi đặt thất bại, nên cần đọc chỉ số này cùng số đơn thành công. Bài A vẫn trượt ngưỡng độ trễ và mức tải đạt của A-steps vẫn là **10 người dùng ảo**. Batch Fetching được đánh giá bằng B1 ở mục 4.
+
+Manifest, tám lượt đo và dữ liệu thô nằm trong `target/t10-19a6291/output-v1/`. Bảng đủ sáu bậc A-steps và phép tính chênh lệch nằm trong `target/t10-19a6291/analysis/comparison.json` trên máy đo.
