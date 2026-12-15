@@ -29,8 +29,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.example.dto.AddToCartRequest;
+import org.example.dto.FoodRequest;
 import org.example.dto.UpdateCartItemRequest;
 import org.example.service.CartService;
+import org.example.service.FoodService;
 import org.example.common.BusinessException;
 import org.example.dto.CreateOrderRequest;
 import org.example.entity.*;
@@ -63,6 +65,7 @@ class OrderIntegrationTest {
 
     @Autowired JdbcTemplate db;
     @Autowired OrderService service;
+    @Autowired FoodService menu;
     @Autowired EntityManagerFactory entityManagerFactory;
     @Autowired TransactionTemplate transactions;
     @MockitoSpyBean CartService carts;
@@ -76,6 +79,25 @@ class OrderIntegrationTest {
 
     private CartService cartTarget() {
         return AopTestUtils.getUltimateTargetObject(carts);
+    }
+
+    @Test void cachedMenuReadsLiveStockAndReflectsCommittedMenuChanges() {
+        var before = menu.getActiveFoods(null).stream().filter(food -> food.id() == 1L).findFirst().orElseThrow();
+        assertEquals(before, menu.getActiveFoods(null).stream().filter(food -> food.id() == 1L).findFirst().orElseThrow());
+
+        service.create(CUSTOMER, dineIn());
+        var afterOrder = menu.getActiveFoods(null).stream().filter(food -> food.id() == 1L).findFirst().orElseThrow();
+        assertEquals(stock(1), afterOrder.stockQuantity());
+        assertTrue(afterOrder.stockQuantity() < before.stockQuantity());
+
+        menu.updateFood(1L, new FoodRequest(before.categoryId(), "Byteme test menu name", before.description(),
+                before.price(), before.imageUrl(), null, null));
+        assertEquals("Byteme test menu name", menu.getActiveFoods(null).stream()
+                .filter(food -> food.id() == 1L).findFirst().orElseThrow().name());
+        assertEquals(List.of(1L), menu.searchFoods("Byteme test menu name", null).stream().map(food -> food.id()).toList());
+
+        menu.deleteFood(1L);
+        assertTrue(menu.searchFoods("Byteme test menu name", null).isEmpty());
     }
 
     @Test void checkoutPersistsSnapshotsUpdatesStockAndClearsCart() {

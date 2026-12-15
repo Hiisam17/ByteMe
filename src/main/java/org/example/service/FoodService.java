@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.example.common.BusinessException;
 import org.example.dto.FoodDto;
 import org.example.dto.FoodRequest;
+import org.example.dto.FoodStock;
 import org.example.entity.Food;
 import org.example.repository.CategoryRepository;
 import org.example.repository.FoodRepository;
@@ -25,11 +26,11 @@ public class FoodService {
 
     private final FoodRepository foodRepository;
     private final CategoryRepository categoryRepository;
+    private final FoodMenuCache menuCache = new FoodMenuCache();
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public List<FoodDto> getActiveFoods(Long categoryId) {
-        if (categoryId != null) requireCategory(categoryId);
-        return foodRepository.findActive(categoryId).stream().map(FoodDto::fromEntity).toList();
+        return getMenu(categoryId, null);
     }
 
     @Transactional(readOnly = true)
@@ -41,15 +42,39 @@ public class FoodService {
         return FoodDto.fromEntity(food);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public List<FoodDto> searchFoods(String keyword, Long categoryId) {
         if (keyword == null || keyword.trim().isEmpty() || keyword.trim().length() > 100) {
             throw BusinessException.invalid("VALIDATION_ERROR", "Từ khóa phải có từ 1 đến 100 ký tự.");
         }
 
+        return getMenu(categoryId, escapeLike(keyword.trim()));
+    }
+
+    private List<FoodDto> getMenu(Long categoryId, String keyword) {
+        // Capture the cache generation before opening the database read snapshot.
+        FoodMenuCache.Lookup lookup = menuCache.lookup(categoryId, keyword);
         if (categoryId != null) requireCategory(categoryId);
-        return foodRepository.searchActive(escapeLike(keyword.trim()), categoryId).stream()
-                .map(FoodDto::fromEntity).toList();
+
+        List<FoodMenuCache.Item> cached = menuCache.get(lookup);
+        if (cached == null) return loadMenu(lookup);
+        if (cached.isEmpty()) return List.of();
+
+        List<Long> ids = cached.stream().map(FoodMenuCache.Item::id).toList();
+        Map<Long, Integer> stock = foodRepository.findActiveStockByIds(ids).stream()
+                .collect(Collectors.toMap(FoodStock::id, FoodStock::stockQuantity));
+        if (!menuCache.isCurrent(lookup)) return loadMenu(lookup);
+        return cached.stream().filter(item -> stock.containsKey(item.id()))
+                .map(item -> item.withStock(stock.get(item.id()))).toList();
+    }
+
+    private List<FoodDto> loadMenu(FoodMenuCache.Lookup lookup) {
+        FoodMenuCache.Query query = lookup.query();
+        List<Food> rows = query.keyword() == null ? foodRepository.findActive(query.categoryId())
+                : foodRepository.searchActive(query.keyword(), query.categoryId());
+        List<FoodDto> foods = rows.stream().map(FoodDto::fromEntity).toList();
+        menuCache.put(lookup, foods);
+        return foods;
     }
 
     @Transactional
@@ -70,7 +95,9 @@ public class FoodService {
                 .stockQuantity(request.stockQuantity() != null ? request.stockQuantity() : 0)
                 .status(request.status() != null ? request.status() : ACTIVE)
                 .build();
-        return FoodDto.fromEntity(foodRepository.save(food));
+        FoodDto created = FoodDto.fromEntity(foodRepository.save(food));
+        menuCache.invalidateAfterCommit();
+        return created;
     }
 
     @Transactional
@@ -90,12 +117,14 @@ public class FoodService {
         food.setImageUrl(request.imageUrl());
         if (request.stockQuantity() != null) food.setStockQuantity(request.stockQuantity());
         if (request.status() != null) food.setStatus(request.status());
+        menuCache.invalidateAfterCommit();
         return FoodDto.fromEntity(food);
     }
 
     @Transactional
     public void deleteFood(Long id) {
         lockFood(id).setStatus("INACTIVE");
+        menuCache.invalidateAfterCommit();
     }
 
 

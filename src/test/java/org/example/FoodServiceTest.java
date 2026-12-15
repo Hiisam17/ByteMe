@@ -7,13 +7,18 @@ import static org.mockito.Mockito.*;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.example.common.BusinessException;
+import org.example.dto.FoodDto;
 import org.example.dto.FoodRequest;
+import org.example.dto.FoodStock;
 import org.example.entity.Food;
 import org.example.repository.CategoryRepository;
 import org.example.repository.FoodRepository;
 import org.example.service.FoodService;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class FoodServiceTest {
     private final FoodRepository foods = mock(FoodRepository.class);
@@ -98,6 +103,86 @@ class FoodServiceTest {
         verify(foods).searchActive("50!%!_off!!", null);
         for (String keyword : new String[]{null, " ", "x".repeat(101)}) {
             assertError(BusinessException.Type.INVALID, "VALIDATION_ERROR", () -> service.searchFoods(keyword, null));
+        }
+    }
+
+    @Test void warmMenuKeepsOrderAndReadsStockForAllResultsInOneQuery() {
+        when(foods.findActive(null)).thenReturn(List.of(food(2, 4, "ACTIVE"), food(7, 3, "ACTIVE")));
+        when(foods.findActiveStockByIds(any()))
+                .thenReturn(List.of(new FoodStock(7L, 5), new FoodStock(2L, 0)));
+
+        var cold = service.getActiveFoods(null);
+        var warm = service.getActiveFoods(null);
+
+        assertEquals(List.of(4, 3), cold.stream().map(FoodDto::stockQuantity).toList());
+        assertEquals(List.of(2L, 7L), warm.stream().map(FoodDto::id).toList());
+        assertEquals(List.of(0, 5), warm.stream().map(FoodDto::stockQuantity).toList());
+        assertEquals(cold.getFirst().price(), warm.getFirst().price());
+        verify(foods).findActive(null);
+        verify(foods).findActiveStockByIds(argThat(ids -> Set.copyOf(ids).equals(Set.of(2L, 7L))));
+    }
+
+    @Test void warmSearchKeepsCategoryAndTrimmedKeywordInCacheKey() {
+        when(categories.existsById(1L)).thenReturn(true);
+        when(foods.searchActive("50!%!_off!!", 1L)).thenReturn(List.of(food(2, 3, "ACTIVE")));
+        when(foods.findActiveStockByIds(any())).thenReturn(List.of(new FoodStock(2L, 1)));
+
+        assertEquals(3, service.searchFoods(" 50%_off! ", 1L).getFirst().stockQuantity());
+        assertEquals(1, service.searchFoods("50%_off!", 1L).getFirst().stockQuantity());
+        assertTrue(service.searchFoods("50%_off!", null).isEmpty());
+
+        verify(foods).searchActive("50!%!_off!!", 1L);
+        verify(foods).searchActive("50!%!_off!!", null);
+        verify(foods).findActiveStockByIds(any());
+    }
+
+    @Test void committedUpdateRefreshesMenuAndSearchResults() {
+        var old = food(2, 3, "ACTIVE");
+        var updated = food(2, 3, "ACTIVE");
+        when(foods.findActive(null)).thenReturn(List.of(old)).thenReturn(List.of(updated));
+        when(foods.searchActive("Phở", null)).thenReturn(List.of(old)).thenReturn(List.of(updated));
+        when(foods.findActiveStockByIds(any())).thenReturn(List.of(new FoodStock(2L, 3)));
+        when(foods.lockById(2L)).thenReturn(Optional.of(updated));
+        when(categories.existsById(1L)).thenReturn(true);
+        service.getActiveFoods(null);
+        service.searchFoods("Phở", null);
+
+        var callbacks = updateInTransaction("Phở bò");
+        assertEquals("Phở", service.getActiveFoods(null).getFirst().name());
+        assertEquals("Phở", service.searchFoods("Phở", null).getFirst().name());
+        callbacks.forEach(TransactionSynchronization::afterCommit);
+        callbacks.forEach(callback -> callback.afterCompletion(TransactionSynchronization.STATUS_COMMITTED));
+
+        assertEquals("Phở bò", service.getActiveFoods(null).getFirst().name());
+        assertEquals("Phở bò", service.searchFoods("Phở", null).getFirst().name());
+        verify(foods, times(2)).findActive(null);
+        verify(foods, times(2)).searchActive("Phở", null);
+    }
+
+    @Test void rolledBackUpdateKeepsExistingMenuCache() {
+        when(foods.findActive(null)).thenReturn(List.of(food(2, 3, "ACTIVE")));
+        when(foods.findActiveStockByIds(any())).thenReturn(List.of(new FoodStock(2L, 3)));
+        when(foods.lockById(2L)).thenReturn(Optional.of(food(2, 3, "ACTIVE")));
+        when(categories.existsById(1L)).thenReturn(true);
+        service.getActiveFoods(null);
+
+        var callbacks = updateInTransaction("Phở bò");
+        callbacks.forEach(callback -> callback.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+
+        assertEquals("Phở", service.getActiveFoods(null).getFirst().name());
+        verify(foods).findActive(null);
+        verify(foods).findActiveStockByIds(any());
+    }
+
+    private List<TransactionSynchronization> updateInTransaction(String name) {
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            service.updateFood(2L, request(name));
+            return TransactionSynchronizationManager.getSynchronizations();
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+            TransactionSynchronizationManager.clearSynchronization();
         }
     }
 
