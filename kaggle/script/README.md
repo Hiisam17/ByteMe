@@ -52,6 +52,25 @@ Chọn `PROFILES = ("A-steps",)` ở ô cấu hình để chỉ chạy bài này
 
 Một bậc đạt khi p95 < 500 ms, p99 < 1.200 ms và lỗi HTTP < 1%. `measured/capacity.json` ghi số mẫu, request thành công/giây, độ trễ, tỷ lệ lỗi, VUs quan sát, mức đạt cao nhất và mức trượt đầu tiên trong danh sách. Các bậc chưa thử vẫn chưa có số liệu. Để so sánh sau cải tiến, dùng lại cấu hình và đo theo cặp với cùng dấu vân tay CPU/runtime.
 
+### Đo tải theo phiên mua hàng
+
+[Kịch bản tải theo phiên](mixed_session.js) gọi cùng bốn API như bài giữ tải gốc. Mỗi người dùng ảo đăng nhập đầu phiên, rồi dùng JWT nhận được để xem giỏ trong 15 vòng duyệt. Mỗi vòng xem danh sách món, tìm món, xem giỏ và nghỉ 0,1 giây. Lượt đo dùng ba tài khoản khách hàng đang hoạt động trong dữ liệu mẫu và chia luân phiên cho người dùng ảo. Mỗi người dùng ảo giữ JWT của phiên mình.
+
+Sau khi nạp dữ liệu mẫu, giới hạn tiến trình Java ở cùng 4 lõi CPU giữa các lượt. Đặt `DEMO_PASSWORD` theo seed và chạy từ thư mục gốc. Lượt đo mặc định tăng lên 50 người dùng ảo trong 5 giây, giữ tải trong 120 giây và lấy mẫu từ 75 giây ổn định như bài gốc.
+
+```powershell
+New-Item -ItemType Directory -Path target/mixed-session -Force | Out-Null
+k6 run -e PHASE=smoke -e SUMMARY_PATH=target/mixed-session/smoke.json kaggle/script/mixed_session.js
+if ($LASTEXITCODE -ne 0) { throw 'Smoke test thất bại' }
+k6 run -e PHASE=warmup -e SUMMARY_PATH=target/mixed-session/warmup.json kaggle/script/mixed_session.js
+if ($LASTEXITCODE -ne 0) { throw 'Warm-up thất bại' }
+Start-Sleep -Seconds 15
+k6 run -e SUMMARY_PATH=target/mixed-session/summary.json `
+    --out csv=target/mixed-session/measured.csv kaggle/script/mixed_session.js
+```
+
+Tổng hợp các yêu cầu gắn nhãn `capacity_vus=50` trong CSV. Lượt đăng nhập đầu mỗi phiên được tính vào độ trễ và tỷ lệ lỗi nếu bắt đầu trong cửa sổ đo. Lượt đăng nhập kiểm tra dữ liệu trước khi chạy có tên `setup_login`. So sánh bản Phase 2 gốc (`19a6291`) và bản có Cache-Aside trong từng kịch bản với cùng cấu hình máy, dữ liệu, nhịp nghỉ và hạn mức đăng nhập dành cho môi trường kiểm tải.
+
 ## Kết quả cần lưu
 
 Tải thư mục `byteme-t03-…` từ **Output** của đúng phiên bản notebook. V1 chứa A và hai profile B2. V2 chứa A-steps. Chủ notebook hoặc thành viên được cấp quyền có thể lấy CSV, log và summary bằng Kaggle CLI.
