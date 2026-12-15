@@ -92,14 +92,19 @@ Mỗi kịch bản có một cặp đo trước và sau trên cùng môi trườ
 
 | Kịch bản và chỉ số | Phase 2 gốc | Phase 2 có Cache-Aside |
 | --- | ---: | ---: |
+| Bài gốc, p95 xem món | 23,93 ms | 23,12 ms |
+| Bài gốc, p95 tìm món | 14,71 ms | 11,87 ms |
 | Bài gốc, p95 toàn bài | 876,50 ms | 940,84 ms |
 | Bài gốc, p99 toàn bài | 1.062,13 ms | 1.259,69 ms |
 | Bài gốc, lỗi HTTP | 0% | 0% |
+| Bài theo phiên, p95 xem món | 9,27 ms | 11,21 ms |
+| Bài theo phiên, p95 tìm món | 9,24 ms | 10,97 ms |
 | Bài theo phiên, p95 toàn bài | 11,41 ms | 14,32 ms |
 | Bài theo phiên, p99 toàn bài | 102,00 ms | 99,11 ms |
 | Bài theo phiên, lỗi HTTP | 0% | 0% |
 
-**Bài theo phiên có p95 toàn bài thấp hơn trong cả hai cấu hình.** Đăng nhập chiếm khoảng **2,2%** số yêu cầu so với **25%** ở bài gốc. Riêng đăng nhập có p95 khoảng **196–200 ms** trong hai lượt theo phiên. Trong bài gốc, p95 tìm món giảm từ **14,71 xuống 11,87 ms** khi thêm cache, trong khi p95 toàn bài tăng. Hai cặp đo chưa cho thấy lợi ích về p95 toàn bài từ Cache-Aside.
+- **Tác động của Cache-Aside.** Trong bài gốc, p95 tìm món giảm **19%** (2,84 ms) và p95 xem món giảm **3%** (0,81 ms). Trong bài theo phiên, p95 của cả hai API thực đơn đều tăng. p95 toàn bài tăng ở cả hai lượt có cache.
+- **Tác động của việc dùng lại JWT.** Đăng nhập chiếm khoảng **2,2%** yêu cầu ở bài theo phiên so với **25%** ở bài gốc. Ngay trên bản Phase 2 gốc, p95 toàn bài theo phiên là **11,41 ms**. Riêng đăng nhập có p95 khoảng **196–200 ms** trong hai lượt theo phiên.
 
 [Số liệu và cấu hình từng lượt](kaggle/results/phase2-menu-cache/local-comparison.json) · [Cách chạy bài theo phiên](kaggle/script/README.md#đo-tải-theo-phiên-mua-hàng)
 
