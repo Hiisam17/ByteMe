@@ -1,213 +1,146 @@
-# ByteMe — Hệ thống Đặt đồ ăn (Restaurant Ordering Backend)
+# ByteMe — Hệ thống đặt món cho nhà hàng
 
-Backend REST API đặt món cho nhà hàng phục vụ một cơ sở duy nhất, hỗ trợ ăn tại chỗ (`DINE_IN`) và giao hàng tận nơi (`DELIVERY`).
+ByteMe là phần máy chủ cho một nhà hàng phục vụ ăn tại chỗ và giao hàng. Hệ thống quản lý thực đơn, giỏ hàng, đơn hàng và tồn kho.
 
-- **Ngôn ngữ & Nền tảng:** Java 21, Spring Boot 3.5.16, MySQL 8.4, Spring Data JPA, Spring Security (JWT RS256).
-- **Tài liệu API:**
-  - Swagger UI: http://localhost:8080/swagger-ui/index.html
-  - Đặc tả OpenAPI 3.0: http://localhost:8080/openapi.yaml
-- **Tài liệu thiết kế chi tiết:** Xem thư mục [docs/](docs/).
+## Bài toán và luồng đặt món
 
----
+1. **Khách hàng** xem thực đơn, đăng nhập, thêm món vào giỏ và chọn ăn tại chỗ hoặc giao hàng.
+2. **Khi khách đặt đơn**, hệ thống kiểm tra số lượng còn lại, trừ tồn kho, lưu tên và đơn giá từng món tại thời điểm mua, rồi làm rỗng giỏ. Các thay đổi này được lưu trong cùng một giao dịch.
+3. **Nhân viên** xác nhận đơn và cập nhật tiến độ chế biến, giao hàng hoặc hoàn thành. Khách có thể xem đơn của mình và hủy khi đơn còn chờ xác nhận. Khi đơn được hủy hợp lệ, hệ thống hoàn lại tồn kho.
+4. **Quản lý nhà hàng** thêm món, cập nhật giá và tồn kho hoặc ngừng bán món.
 
-## 1. Tính năng chính
+## Công nghệ và kiến trúc
 
-- **Xác thực & Phân quyền (RBAC):** Đăng ký tài khoản, đăng nhập cấp token JWT bất đối xứng (RS256), in-memory rate limiting tại Filter chống brute-force. Ba vai trò độc lập:
-  - `CUSTOMER`: Duyệt thực đơn, quản lý giỏ hàng, đặt đơn, xem và hủy đơn của mình (khi ở `PENDING`).
-  - `EMPLOYEE`: Tra cứu danh sách đơn cần xử lý, xác nhận đơn và cập nhật tiến độ (`CONFIRMED`, `PROCESSING`, `SHIPPING`, `COMPLETED`, `CANCELLED`).
-  - `ADMIN`: Quản trị thực đơn (thêm, cập nhật giá/tồn kho, ngừng kinh doanh món ăn).
-- **Thực đơn & Giỏ hàng:** Xem danh sách món ăn, lọc theo danh mục, tìm kiếm theo từ khóa; giỏ hàng lưu theo từng tài khoản khách hàng.
-- **Tạo đơn hàng (Checkout):** Trừ tồn kho và làm rỗng giỏ hàng đồng bộ trong **một database transaction duy nhất**. Lưu snapshot cố định tên và đơn giá món ăn tại thời điểm mua.
-- **Vòng đời đơn hàng:** Tự động hoàn lại tồn kho khi đơn chuyển sang `CANCELLED` (áp dụng cả khi khách hủy hoặc nhân viên hủy).
+ByteMe dùng kiến trúc nguyên khối phân tầng. Tầng API nhận yêu cầu, tầng nghiệp vụ áp dụng quy tắc đặt món, còn tầng truy cập dữ liệu đọc và ghi MySQL. Cả ba tầng chạy trong cùng một ứng dụng.
 
----
+- **Java 21 và Spring Boot 3.5** xây dựng API REST. **Spring Data JPA và MySQL 8.4** quản lý dữ liệu.
+- **Spring Security** kiểm tra quyền theo vai trò. Mật khẩu được băm bằng BCrypt và người dùng nhận token JWT khi đăng nhập.
+- **Docker Compose** dùng để chạy ứng dụng và cơ sở dữ liệu. **Swagger UI** hỗ trợ dùng thử API, **Testcontainers** chạy kiểm thử với MySQL và **k6** tạo tải.
 
-## 2. Kiến trúc & Cấu trúc mã nguồn
+## Phase 1 — Kiểm tải và xác định vấn đề
 
-Mã nguồn được tổ chức theo **kiến trúc phân tầng kỹ thuật (Package-by-Layer)** với ranh giới trách nhiệm rõ ràng (API → Nghiệp vụ → Truy cập dữ liệu):
+Nhóm chạy tải hỗn hợp và tải đặt đơn trên Kaggle CPU. Bài xem danh sách đơn chạy riêng trên máy cục bộ với bộ dữ liệu 1.000 đơn. Số liệu Phase 1 dưới đây là phần trước cải tiến của các cặp đo dùng để so sánh với Phase 2.
 
-- [**`controller`**](file:///src/main/java/org/example/controller): Tiếp nhận HTTP/JSON, kiểm tra ràng buộc đầu vào (`@Valid`), bóc tách `CurrentUser`.
-- [**`service`**](file:///src/main/java/org/example/service): Xử lý quy tắc nghiệp vụ, quản lý giao dịch (`@Transactional`). Tầng nghiệp vụ **độc lập hoàn toàn với web framework và thư viện DB** (được kiểm tra tự động bởi ArchUnit).
-- [**`repository`**](file:///src/main/java/org/example/repository): Truy cập dữ liệu thông qua Spring Data JPA.
-- [**`entity`**](file:///src/main/java/org/example/entity): Các JPA entity (`User`, `Food`, `Cart`, `Order`...) và enums nghiệp vụ (`OrderStatus`, `OrderType`, `PaymentMethod`).
-- [**`dto`**](file:///src/main/java/org/example/dto): Request / Response DTOs.
-- [**`config`** & **`platform`**](file:///src/main/java/org/example/platform): Cấu hình Spring Security, JWT RS256, BCrypt, bộ lọc IP rate limiter.
-- [**`common`** & **`shared`**](file:///src/main/java/org/example/common): Xử lý ngoại lệ tập trung (`GlobalErrors`, `BusinessException`), tiện ích xác thực người dùng.
+**p95** và **p99** là các mốc thời gian mà lần lượt 95% và 99% yêu cầu đã nhận phản hồi. Với tải hỗn hợp, mục tiêu là p95 dưới 500 ms, p99 dưới 1.200 ms và tỷ lệ lỗi HTTP dưới 1%.
 
-```text
-src/main/java/org/example/
-├── controller/       # AuthController, FoodController, CartController, OrderController
-├── service/          # RegisterService, LoginService, FoodService, CartService, OrderService
-├── repository/       # AccountRepository, FoodRepository, CartRepository, OrderRepository
-├── entity/           # User, Food, Category, Cart, CartItem, Order, OrderItem, enums
-├── dto/              # Request / Response DTOs
-├── config/           # SecurityConfiguration
-├── platform/         # BCryptPasswordHasher, LocalRsaTokenIssuer, LoginIpFilter...
-├── common/           # BusinessException, GlobalErrors, CurrentUser, ApiError
-└── shared/api/       # AuthenticatedUser, Role
-```
+| Kịch bản | Cách tạo tải | Kết quả Phase 1 |
+| --- | --- | --- |
+| **Tăng tải hỗn hợp** | Trong 3 phút, tăng dần tới 500 người dùng ảo rồi giảm về 0. Mỗi người lặp lại xem món, tìm món, xem giỏ và đăng nhập. | p95 **7,93 giây**, với 0% lỗi HTTP. Người dùng phải chờ lâu dù yêu cầu vẫn thành công. |
+| **Giữ tải theo từng bậc** | Dùng cùng luồng trên. Giữ mỗi mức 5, 10, 20, 50, 100 và 200 người dùng ảo trong 2 phút. | **10 người dùng** là mức cao nhất đã thử và đạt. Ở bậc 20, p95 lên **583,34 ms**. |
+| **Đặt và hủy đơn đồng thời** | 20 người dùng ảo trong 2 phút. Mỗi lượt thêm món, đặt đơn rồi hủy nếu đặt thành công. So hai trường hợp, mỗi khách một món riêng và mọi khách dùng chung một món. | Kho khớp khi khách dùng món riêng. Khi đặt cùng một món, kho **thiếu 458 suất** sau khi đã tính các đơn chưa hủy. |
+| **Xem danh sách đơn** | 50 người dùng ảo với quyền nhân viên xem trang đầu trong 2 phút, luân phiên lấy 20 và 100 đơn. | Trang 100 đơn dùng **102 truy vấn đọc**, p95 **245,14 ms**. Hệ thống truy vấn chi tiết món riêng cho từng đơn. |
 
----
+Khi đo riêng luồng đăng nhập ở Phase 1, bước kiểm mật khẩu bằng BCrypt xuất hiện trong **99,66% mẫu thực thi Java** có xử lý đăng nhập. Đây là phần chiếm phần lớn CPU trong luồng đăng nhập và được theo dõi khi đo lại tải hỗn hợp.
 
-## 3. Cài đặt và khởi chạy
+## Phase 2 — Thay đổi đã thực hiện
 
-### Yêu cầu môi trường
-- Java 21 trở lên
-- Docker & Docker Compose
-- Python 3 (thư viện `cryptography==50.0.2` để sinh cặp khóa RSA cho JWT)
+| Vấn đề | Cải tiến |
+| --- | --- |
+| Khi nhiều khách cùng đặt một món, các giao dịch có thể tính từ cùng số tồn cũ. | **Khóa bản ghi trong MySQL** trước khi đọc để cập nhật giỏ, đơn hoặc kho. Các giao dịch tranh cùng một món lần lượt đọc và cập nhật số tồn. |
+| API xem danh sách đơn gọi MySQL thêm một lần cho chi tiết của mỗi đơn. | **Nạp dữ liệu theo lô (Batch Fetching)** cho `GET /api/orders`. Hệ thống lấy trang đơn, lấy toàn bộ dòng món của trang bằng một truy vấn, rồi đếm tổng số đơn. |
+| Quy tắc chuyển trạng thái đơn nằm cùng mã xử lý cập nhật và hoàn kho. | **Dùng State dạng bảng** để gom quy tắc chuyển trạng thái vào một bảng có thể kiểm thử riêng. |
+| Các lượt xem và tìm món lặp lại đọc cùng thông tin thực đơn. | **Cache-Aside** lưu thông tin món trong bộ nhớ với thời hạn một phút. Khi cache có dữ liệu, hệ thống vẫn đọc tồn kho mới từ MySQL theo lô. Thêm, sửa hoặc ngừng bán món sẽ xóa cache của tiến trình sau khi giao dịch hoàn tất thành công. |
 
-### Bước 1: Chuẩn bị cặp khóa RSA cho JWT
-```sh
+### Kết quả kiểm tải Phase 2
+
+Bảng gồm các kịch bản đo lại từ Phase 1 và hai lượt đo thêm với Cache-Aside. Bài giữ tải lấy số liệu trong 75 giây ổn định ở mỗi bậc. Ở hai bài đặt và hủy đơn, p95 và p99 tính trên các lượt đặt thành công, còn tỷ lệ lỗi tính trên toàn bộ yêu cầu của bài.
+
+| Kịch bản | Người dùng ảo | p95 | p99 | Lỗi HTTP | Kết quả chính |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Tăng tải hỗn hợp trong 3 phút | Đỉnh 500 | 7,96 giây | 9,50 giây | 0% | 110,76 yêu cầu thành công/giây. Vượt cả hai ngưỡng độ trễ. |
+| Giữ tải theo bậc | 5 | 123,41 ms | 139,54 ms | 0% | Đạt |
+| Giữ tải theo bậc | 10 | 265,52 ms | 307,31 ms | 0% | Đạt |
+| Giữ tải theo bậc | 20 | 581,18 ms | 624,11 ms | 0% | Vượt ngưỡng p95 |
+| Giữ tải theo bậc | 50 | 1.539,23 ms | 1.601,56 ms | 0% | Vượt ngưỡng p95 và p99 |
+| Giữ tải theo bậc | 100 | 3.101,78 ms | 3.230,78 ms | 0% | Vượt ngưỡng p95 và p99 |
+| Giữ tải theo bậc | 200 | 6.098,12 ms | 6.397,50 ms | 0% | Vượt ngưỡng p95 và p99 |
+| Đặt và hủy đơn, mỗi khách một món riêng | 20 | 42,75 ms | 56,24 ms | 0% | 109,62 lượt đặt thành công/giây. Tồn kho khớp. |
+| Đặt và hủy đơn, mọi khách cùng một món | 20 | 164,19 ms | 185,40 ms | 0% | 50,70 lượt đặt thành công/giây. Tồn kho khớp. |
+| Xem danh sách đơn, trang 20 đơn | 50 | 17,57 ms | 21,80 ms | 0% | 3 truy vấn đọc/trang |
+| Xem danh sách đơn, trang 100 đơn | 50 | 19,75 ms | 24,48 ms | 0% | 3 truy vấn đọc/trang |
+| Giữ tải hỗn hợp theo bài gốc, có cache (cục bộ) | 50 | 940,84 ms | 1.259,69 ms | 0% | Vượt ngưỡng độ trễ |
+| Giữ tải theo phiên mua hàng, có cache (cục bộ) | 50 | 14,32 ms | 99,11 ms | 0% | Đạt |
+
+Trong bài giữ tải trên Kaggle, từ bậc 10 đến bậc 200, hệ thống vẫn xử lý khoảng 115–116 yêu cầu thành công mỗi giây, trong khi thời gian phản hồi tăng theo mức tải.
+
+Hai dòng cuối dùng cùng dữ liệu trên Windows với Intel Core i7-12700H, **4 lõi dành cho Java**, Java 22 và MySQL 8.4.13. Bài gốc đăng nhập trong mỗi vòng xem món, tìm món và xem giỏ. Bài theo phiên dùng JWT vừa nhận cho 15 vòng trước khi đăng nhập lại. Các lượt đăng nhập trong cửa sổ đo đều được tính.
+
+## Kết quả trước và sau cải tiến
+
+Mỗi kịch bản có một cặp đo trước và sau trên cùng môi trường. Bốn kịch bản tải hỗn hợp và đặt đơn chạy trong cùng một phiên Kaggle CPU. Bài xem danh sách đơn dùng cùng máy cục bộ và cùng bộ dữ liệu cho hai bản.
+
+| Chỉ số | Phase 1 | Phase 2 |
+| --- | ---: | ---: |
+| Tăng tải hỗn hợp đến đỉnh 500 người dùng ảo, p95 trong cả lượt đo | 7,93 giây | 7,96 giây |
+| Giữ tải theo bậc, thử đến 200 người dùng ảo | Mức cao nhất đạt yêu cầu là 10 | Mức cao nhất đạt yêu cầu là 10 |
+| Giữ tải ở bậc 20 người dùng ảo, p95 (mục tiêu dưới 500 ms) | 583,34 ms | 581,18 ms |
+| Đặt món riêng, lượt đặt thành công mỗi giây | 110,40 | 109,62 |
+| Đặt cùng một món, sai lệch tồn kho | Thiếu 458 suất | **0 suất** |
+| Đặt cùng một món, số phản hồi xung đột | 6.458 | **0** |
+| Đặt cùng một món, lượt đặt thành công mỗi giây | 31,89 | **50,70** |
+| Đặt cùng một món, p95 của lượt đặt thành công | 84,70 ms | 164,19 ms |
+| Xem trang 100 đơn, số truy vấn đọc | 102 | **3** |
+| Xem trang 100 đơn, p95 | 245,14 ms | **19,75 ms** |
+
+- **Xem danh sách đơn** đạt cả hai mục tiêu. Trang 20 và 100 đơn đều dùng 3 truy vấn đọc (`SELECT`). p95 trang 100 đơn giảm khoảng **92%**, vượt mục tiêu giảm 20%.
+- **Đặt cùng một món** giữ đúng tồn kho và xử lý thêm **59% lượt đặt thành công mỗi giây**. Các giao dịch tranh cùng một món có thể phải chờ khóa tồn. p95 của những lượt đặt thành công tăng từ 84,70 lên 164,19 ms. Tổng số yêu cầu HTTP thành công mỗi giây của cả luồng giảm **18%**. Chỉ số đó tính cả những yêu cầu dọn giỏ được gửi thêm ở Phase 1 sau khi đặt thất bại.
+- **Tải hỗn hợp** vẫn vượt ngưỡng độ trễ. Trong các bậc đã thử, cả hai bản đạt cao nhất ở 10 người dùng ảo và vượt ngưỡng p95 từ bậc 20.
+
+[Kịch bản và cách chạy kiểm thử tải](kaggle/script/README.md) · [Lượt đo đối chứng trên Kaggle](https://www.kaggle.com/code/khanhtoanle/byteme-t10-19a6291-paired) · [Số liệu đo chi tiết và điều kiện đối chứng](https://github.com/Hiisam17/ByteMe/blob/09f96bd337dea477c41302acf3e2ddc340281d01/docs/BENCHMARK_REPORT.md)
+
+Ở **bậc 50 trên 4 lõi**, nhóm đối chiếu bản Phase 2 gốc với bản có Cache-Aside. Mỗi cấu hình có một lượt đo. Tiêu chí của đợt này là **p95 dưới 500 ms** và **lỗi HTTP dưới 1%**.
+
+| Kịch bản và chỉ số | Phase 2 gốc | Phase 2 có Cache-Aside |
+| --- | ---: | ---: |
+| Bài gốc, p95 toàn bài | 876,50 ms | 940,84 ms |
+| Bài gốc, p99 toàn bài | 1.062,13 ms | 1.259,69 ms |
+| Bài gốc, lỗi HTTP | 0% | 0% |
+| Bài gốc, kết quả bậc 50 | Trượt p95 | Trượt p95 |
+| Bài theo phiên, p95 toàn bài | 11,41 ms | 14,32 ms |
+| Bài theo phiên, p99 toàn bài | 102,00 ms | 99,11 ms |
+| Bài theo phiên, lỗi HTTP | 0% | 0% |
+| Bài theo phiên, kết quả bậc 50 | Đạt | Đạt |
+
+**Bài theo phiên đã đạt bậc 50 ngay ở bản gốc.** Đăng nhập chiếm khoảng **2,2%** số yêu cầu so với **25%** ở bài gốc. Riêng đăng nhập có p95 khoảng **196–200 ms** trong hai lượt theo phiên. Trong bài gốc, p95 tìm món giảm từ **14,71 xuống 11,87 ms** khi thêm cache, còn p95 toàn bài vẫn vượt 500 ms ở cả hai bản. Hai cặp đo chưa cho thấy cache nâng mức tải đạt yêu cầu.
+
+[Số liệu và cấu hình từng lượt](kaggle/results/phase2-menu-cache/local-comparison.json) · [Cách chạy bài theo phiên](kaggle/script/README.md#đo-tải-theo-phiên-mua-hàng)
+
+## Chạy thử và đọc thêm
+
+Sau khi khởi chạy, mở [Swagger UI](http://localhost:8080/swagger-ui/index.html) để dùng thử API.
+
+<details>
+<summary>Khởi chạy bằng Docker Compose</summary>
+
+Cần Docker Compose và Python 3. Chạy lệnh từ thư mục gốc của repo.
+
+**Windows PowerShell**
+
+~~~powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install cryptography==50.0.2
+.\.venv\Scripts\python.exe scripts/generate-keys.py
+.\.venv\Scripts\python.exe scripts/prepare-docker-keys.py
+~~~
+
+**Linux hoặc macOS**
+
+~~~sh
 python3 -m venv .venv
-
-# Linux / macOS:
-.venv/bin/pip install cryptography==50.0.2
+.venv/bin/python -m pip install cryptography==50.0.2
 .venv/bin/python scripts/generate-keys.py
+.venv/bin/python scripts/prepare-docker-keys.py
+~~~
 
-# Windows (PowerShell):
-.\.venv\Scripts\pip install cryptography==50.0.2
-.\.venv\Scripts\python scripts/generate-keys.py
-```
+Khởi chạy hệ thống và nạp dữ liệu mẫu một lần vào cơ sở dữ liệu mới.
 
-### Bước 2: Khởi chạy hệ thống
-
-#### Cách 1: Sử dụng Docker Compose (Khuyên dùng)
-```sh
-# Chuẩn bị bản sao khóa phân quyền cho container Docker
-python scripts/prepare-docker-keys.py
-
-# Khởi chạy MySQL và Backend
+~~~sh
 docker compose up --build -d
-
-# Nạp dữ liệu mẫu vào MySQL (chạy một lần)
 docker compose exec mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" < /opt/byteme/seed.sql'
-```
+~~~
 
-#### Cách 2: Chạy trực tiếp trên máy host (Local JVM)
-1. Chạy riêng container MySQL:
-   ```sh
-   docker compose up mysql -d
-   ```
-2. Khởi chạy backend qua Maven Wrapper:
-   - **Linux / macOS**:
-     ```sh
-     DB_URL=jdbc:mysql://localhost:3306/starter DB_USERNAME=starter DB_PASSWORD=local-development-only ./mvnw spring-boot:run
-     ```
-   - **Windows (PowerShell)**:
-     ```powershell
-     $env:DB_URL="jdbc:mysql://localhost:3306/starter"; $env:DB_USERNAME="starter"; $env:DB_PASSWORD="local-development-only"; .\mvnw.cmd spring-boot:run
-     ```
+Tài khoản mẫu gồm khách hàng `an.customer@byteme.example`, nhân viên `huong.employee@byteme.example` và quản lý `admin@byteme.example`. Mật khẩu chung là `ByteMeDemo!2026`.
 
-### Bước 3: Tài khoản thử nghiệm (Seed Accounts)
-Sau khi nạp `seed.sql`, hệ thống có sẵn các tài khoản với mật khẩu chung là **`ByteMeDemo!2026`**:
-- **ADMIN:** `admin@byteme.example` (thêm, sửa, ngừng kinh doanh món)
-- **EMPLOYEE:** `huong.employee@byteme.example` hoặc `nam.employee@byteme.example` (tiếp nhận & xử lý đơn)
-- **CUSTOMER:** `an.customer@byteme.example`, `binh.customer@byteme.example` (đặt món, quản lý giỏ hàng)
+</details>
 
-Sinh nhanh token JWT fixture để kiểm tra phân quyền:
-```sh
-bash scripts/issue-local-tokens.sh
-```
-
----
-
-## 4. Danh sách API (18 Use Cases)
-
-| UC | Method | Endpoint | Quyền hạn | Mô tả tóm tắt |
-| :--- | :--- | :--- | :--- | :--- |
-| **UC01** | POST | `/api/auth/register` | Public | Đăng ký tài khoản khách hàng |
-| **UC02** | POST | `/api/auth/token` | Public | Đăng nhập và nhận accessToken JWT |
-| **UC03** | GET | `/api/foods?categoryId=` | Public | Xem danh sách món ăn đang bán |
-| **UC04** | GET | `/api/foods/{id}` | Public | Xem chi tiết thông tin một món ăn |
-| **UC05** | GET | `/api/foods/search?q=&categoryId=` | Public | Tìm kiếm món ăn theo từ khóa và danh mục |
-| **UC06** | POST | `/api/foods` | ADMIN | Thêm món ăn mới vào thực đơn |
-| **UC07** | PUT | `/api/foods/{id}` | ADMIN | Cập nhật thông tin món ăn, giá bán, tồn kho |
-| **UC08** | DELETE | `/api/foods/{id}` | ADMIN | Ngừng kinh doanh món ăn (Soft delete) |
-| **UC09** | GET | `/api/cart` | CUSTOMER | Xem giỏ hàng hiện tại của khách |
-| **UC10** | POST | `/api/cart/items` | CUSTOMER | Thêm món ăn vào giỏ hàng |
-| **UC11** | PUT | `/api/cart/items/{cartItemId}` | CUSTOMER | Cập nhật số lượng món trong giỏ |
-| **UC12** | DELETE | `/api/cart/items/{cartItemId}` | CUSTOMER | Xóa món khỏi giỏ hàng |
-| **UC13** | POST | `/api/orders` | CUSTOMER | Tạo đơn hàng mới từ giỏ hàng hiện tại |
-| **UC14** | GET | `/api/orders/{orderId}` | CUSTOMER / EMPLOYEE | Xem chi tiết đơn hàng (khách chỉ xem đơn của mình) |
-| **UC15** | DELETE | `/api/orders/{orderId}` | CUSTOMER | Khách hủy đơn hàng của mình (khi ở PENDING) |
-| **UC16** | POST | `/api/orders/{orderId}/confirm` | EMPLOYEE | Tiếp nhận và xác nhận đơn hàng |
-| **UC17** | PUT | `/api/orders/{orderId}/status` | EMPLOYEE | Cập nhật trạng thái đơn (chế biến, giao hàng, hoàn thành, hủy) |
-| **UC18** | GET | `/api/orders?status=&orderType=&page=&size=` | EMPLOYEE | Tra cứu danh sách đơn hàng cần xử lý có phân trang |
-
----
-
-## 5. Quy trình Đặt hàng & Vòng đời đơn
-
-### Tạo đơn hàng (`POST /api/orders`)
-Client không gửi danh sách món hay đơn giá; hệ thống tự đọc từ giỏ hàng hiện tại và tính toán tổng tiền.
-
-- **Đơn ăn tại chỗ (`DINE_IN`):**
-  ```json
-  {
-    "orderType": "DINE_IN",
-    "tableNumber": "B05",
-    "paymentMethod": "CASH",
-    "note": "Ít cay"
-  }
-  ```
-  *Phương thức thanh toán:* `CASH` hoặc `BANK_TRANSFER`.
-
-- **Đơn giao hàng (`DELIVERY`):**
-  ```json
-  {
-    "orderType": "DELIVERY",
-    "recipientName": "Nguyễn Văn A",
-    "shippingPhone": "0900000004",
-    "shippingAddress": "123 Đường ABC, Phường 1, Quận 1",
-    "paymentMethod": "COD"
-  }
-  ```
-  *Phương thức thanh toán:* `COD` hoặc `BANK_TRANSFER`.
-
-### Vòng đời trạng thái đơn hàng
-```
-[PENDING] ──► [CONFIRMED] ──► [PROCESSING] ──(DINE_IN)──────────► [COMPLETED]
-    │              │                │
-    │              │                └──(DELIVERY)──► [SHIPPING] ──► [COMPLETED]
-    │              │                                     │
-    └──────────────┴─────────────────────────────────────┴──────► [CANCELLED]
-```
-- Khách hàng chỉ được hủy đơn khi ở trạng thái `PENDING`.
-- Nhân viên có quyền hủy đơn ở `PENDING`, `CONFIRMED` hoặc `PROCESSING`.
-- Khi đơn chuyển sang `CANCELLED`, hệ thống tự động hoàn lại tồn kho trong cùng database transaction.
-
----
-
-## 6. Kiểm thử
-
-- **Unit & Architecture Test (không yêu cầu Docker):**
-  ```sh
-  ./mvnw test -Dtest="!*IntegrationTest,!DatabaseDesignTests"
-  ```
-  *Kiểm tra nghiệp vụ, bảo mật MockMvc và kiểm tra quy tắc phân tầng bằng ArchUnit ([`ArchitectureTest.java`](file:///src/test/java/org/example/ArchitectureTest.java)).*
-
-- **Toàn bộ Test Suites (yêu cầu Docker daemon cho Testcontainers):**
-  ```sh
-  ./mvnw test
-  ```
-
-- **Kiểm thử kịch bản API tự động (Black-box Test):**
-  ```sh
-  python -X utf8 scripts/test-endpoints.py
-  ```
-
-- **Đo tải & Báo cáo bảo mật:**
-  - Kịch bản k6 và baseline T03 trên Kaggle CPU. [Hướng dẫn chạy](kaggle/script/README.md), [Kết quả T03 và ngưỡng tải](docs/phase2/BASELINE_AND_EVALUATION.md#5-kết-quả-đã-có-và-bảng-so-sánh-ghép-cặp), [Báo cáo Phase 1 lịch sử](kaggle/results/phase1-baseline/README.md).
-  - Đánh giá OWASP ZAP & kiểm tra phân quyền BOLA: [docs/security-report.md](docs/security-report.md).
-
----
-
-## 7. Tài liệu kỹ thuật chi tiết
-
-| Tài liệu | Đường dẫn | Nội dung chính |
-| :--- | :--- | :--- |
-| **Kiến trúc hệ thống** | [docs/architecture-single-restaurant.md](docs/architecture-single-restaurant.md) | Phân tầng theo nhiệm vụ, sequence diagrams tạo đơn & hủy đơn, quy tắc transaction |
-| **Thiết kế CSDL** | [docs/database-design.md](docs/database-design.md) | Schema 7 bảng MySQL, khóa ngoại, chỉ mục, snapshot giá và múi giờ UTC |
-| **Đặc tả Use Cases** | [docs/Project KTPM.md](<docs/Project KTPM.md>) | Đặc tả chi tiết 18 use cases (UC01–UC18), actors, điều kiện tiên quyết và mã lỗi |
-| **Kế hoạch Phase 2** | [docs/phase2/IMPLEMENTATION_PLAN.md](docs/phase2/IMPLEMENTATION_PLAN.md) | Phân công, tiêu chí nghiệm thu và bàn giao baseline T01/T03 |
-| **Báo cáo Bảo mật** | [docs/security-report.md](docs/security-report.md) | Kết quả quét lỗ hổng OWASP ZAP và kiểm thử phân quyền BOLA |
+[Sơ đồ kiến trúc và luồng giao dịch](docs/architecture-single-restaurant.md) · [Đặc tả API](src/main/resources/static/openapi.yaml) · [Thiết kế cơ sở dữ liệu](docs/database-design.md) · [Kế hoạch và tiêu chí đánh giá](docs/phase2/BASELINE_AND_EVALUATION.md)

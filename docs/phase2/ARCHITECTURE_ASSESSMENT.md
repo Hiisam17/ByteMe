@@ -43,7 +43,7 @@ ByteMe là backend REST cho một nhà hàng. Kiến trúc phân tầng hiện t
 - `spring.jpa.open-in-view=false`, `ddl-auto=none`, JDBC và connection dùng UTC. Compose ghim dòng MySQL 8.4, chạy backend sau healthcheck DB, gắn schema vào initdir và giữ volume. Dockerfile build Java 21 rồi chạy JRE 21 với user không phải root. Init SQL chạy khi tạo DB trên volume mới. Chưa có migration có phiên bản cho dữ liệu đã tồn tại.
 - README, sơ đồ và đặc tả hữu ích để xác định hợp đồng. Câu README mô tả service độc lập hoàn toàn với thư viện DB cần đọc cùng ArchUnit và thực tế dirty checking. Docs database mô tả đúng các đường ghi thiếu khóa. Hai SQL trong `kaggle/dataset` là bản nguồn tham chiếu được Git theo dõi và có cùng SHA-256 với hai file resources ở commit T01. Notebook T03 dùng ba tệp đã kiểm của T01.
 
-[Schema](../../src/main/resources/db/schema.sql), [Application config](../../src/main/resources/application.yml#L5), [Compose](../../compose.yaml), [Dockerfile](../../Dockerfile), [README](../../README.md#L25), [Kiến trúc hiện hành](../architecture-single-restaurant.md), [Thiết kế DB](../database-design.md#L99), [Hướng dẫn Kaggle](../../kaggle/script/README.md).
+[Schema](../../src/main/resources/db/schema.sql), [Application config](../../src/main/resources/application.yml#L5), [Compose](../../compose.yaml), [Dockerfile](../../Dockerfile), [README](../../README.md#công-nghệ-và-kiến-trúc), [Kiến trúc hiện hành](../architecture-single-restaurant.md), [Thiết kế DB](../database-design.md#L99), [Hướng dẫn Kaggle](../../kaggle/script/README.md).
 
 ## 4. Điểm mạnh và chất lượng hiện tại
 
